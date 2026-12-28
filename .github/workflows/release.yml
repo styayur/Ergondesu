@@ -341,7 +341,7 @@ jobs:
           test "$GITHUB_REPOSITORY" = "$(jq -r .repository artifacts/source.json)"
           test "$GITHUB_REPOSITORY_ID" = "$(jq -r .repository_id artifacts/source.json)"
           python3 scripts/checksum_release_assets.py verify artifacts/checksums.txt artifacts
-      - uses: styayur/portfolio-governance/actions/release-trust@78607e42d125af76dce2f88b5925d9794cb28e0a
+      - uses: styayur/pfgav/actions/release-trust@78607e42d125af76dce2f88b5925d9794cb28e0a
         with:
           phase: preflight
           directory: artifacts
