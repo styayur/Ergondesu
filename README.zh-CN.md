@@ -1,8 +1,8 @@
 # Ergondesu — Agent Engineering Infrastructure
 
-[Genesis 2.0的接口、迁移与验收边界](docs/genesis/INTEGRATION.md)
+[Genesis 2.0 的接口、迁移与限制](docs/genesis/INTEGRATION.md)
 
-Ergondesu 由 CodeForge Engine 演进而来，为 Agent 提供本地项目分析、授权变更、验证和可审计的事务记录。内置分析可离线运行。
+用 Ergondesu 扫描本地项目，预览拟议的修改，再检查结果。内置分析可离线运行。项目由 CodeForge Engine 演进而来，会记录哪些修改获得了授权、哪些已经执行。
 
 Genesis 源码版可用 `cargo build --locked -p ergondesu-cli -p ergondesu-mcp` 构建。运行 `ergondesu scan .` 或将 MCP 客户端指向 `ergondesu-mcp` 的绝对路径。Rust SDK 位于 `crates/ergondesu-sdk`。语义工具需另行配置并授权执行。Windows 包未签名，安装前核对校验和及 GitHub 构建来源证明。
 

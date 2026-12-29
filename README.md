@@ -2,7 +2,7 @@
 
 [Genesis 2.0 changes and compatibility notes (中文)](docs/genesis/INTEGRATION.md)
 
-Ergondesu continues CodeForge Engine. It gives agents local project analysis, authorized changes, verification and auditable transactions. Built-in analysis works offline.
+Use Ergondesu to scan a local project, preview a proposed change and check the result. The built-in analysis works offline. Ergondesu continues CodeForge Engine and records which changes were authorized and applied.
 
 Build the Genesis source with `cargo build --locked -p ergondesu-cli -p ergondesu-mcp`. Run `ergondesu scan .` or configure your MCP client with the absolute path to `ergondesu-mcp`. The Rust SDK lives in `crates/ergondesu-sdk`. Language servers require separate configuration and execution grants. Windows packages are unsigned. Check SHA-256 and GitHub build provenance before installation.
 
