@@ -247,7 +247,7 @@
 - **输入/权限**：`{root, action:"status"}` 需要 Read；`{root, action:"cleanup", authorize_cleanup:true}` 另需宿主 Write，未授权不写入。开发工具数为 13，legacy stdio 修订不变。
 - **行为**：规则重启后有效；只删除本 evidence store 中没有有效/无期限引用的可归属到期工件；先写持久意图、后删除、再追加完成记录。清单、规则、处置历史与未知对象不删除。
 - **输出**：status 分别给出 `reference_status` 与 `artifact_status`；cleanup 记录实际释放/占用、完成意图与跳过项，跳过损坏/缺失不称完成。失败返回可重试错误，新进程可恢复；未完成意图阻止同工件重新发布。
-- **边界**：共享工作区锁保护在飞发布；回拨拒绝清理，冻结时钟可重复操作；已清理旧引用不因相同字节重建而改变，也不升级完整性/来源/签名。参见 [PUBLIC_API](PUBLIC_API.md#mcp-持久证据保留依赖-104-的独立开发增量) 与 [EVIDENCE_MODEL §11](EVIDENCE_MODEL.md#11-g4-持久保留到期与可重试清理独立开发增量)。
+- **边界**：共享工作区锁保护在飞发布；回拨拒绝清理，冻结时钟可重复操作；已清理旧引用不因相同字节重建而改变，也不升级完整性/来源/签名。参见 [PUBLIC_API](PUBLIC_API.md#mcp-持久证据保留与协议选择) 与 [EVIDENCE_MODEL §11](EVIDENCE_MODEL.md#11-g4-持久保留到期与可重试清理独立开发增量)。
 
 ## 5. 工具与现有 CLI 的对应关系
 
