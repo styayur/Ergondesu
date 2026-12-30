@@ -141,7 +141,7 @@
 
 | 项 | 观测 |
 |---|---|
-| 客户端是否可用 | **可用**。`codex-cli 0.174.0`（`C:\Users\suchihsin\AppData\Local\Microsoft\WinGet\Links\codex.exe`，`CODEX_HOME=D:\data\codex`），`codex doctor` 报 auth ✓、`auth_mode=chatgpt`、stored ChatGPT tokens true |
+| 客户端是否可用 | **可用**。`codex-cli 0.174.0`（Windows，已设置 `CODEX_HOME`），`codex doctor` 报 auth ✓、`auth_mode=chatgpt`、stored ChatGPT tokens true |
 | 是否必须改用户级状态 | **不需要**。`codex exec -c 'mcp_servers.codeforge={command=…,args=[…]}'` 内联覆盖即可注册并拉起本服务；不需要 `codex mcp add`、不改 `config.toml`、不复制 `auth.json` |
 | 握手序列（线级抓取，stdio 中转逐帧记录） | `server/discover`（id 0，`_meta` 声明 `2026-07-28`）→ 本服务 `-32601` → 客户端**容忍并回落** → `initialize`（id 1，声明 `2025-06-18`）→ `notifications/initialized` → `tools/list`（id 2，带 `params._meta.progressToken`） |
 | 对 ADR-0008 决策 3 的意义 | 决策 3 设想的风险是"只讲 modern 且不回落的真实客户端连不上本服务"。该客户端是**双时代且会回落**的，风险在这一客户端上**未成真**。这不推翻也不豁免该成本论断——双时代支持仍是 G2 义务（决策 9） |

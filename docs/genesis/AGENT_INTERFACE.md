@@ -348,7 +348,9 @@ MCP 约束（已验证，见 [PROTOCOL_DESIGN.md](PROTOCOL_DESIGN.md)）：
 3. 握手顺序是**文档路径，不是强制前置**：服务端在 `initialize` 之前也会应答 `tools/list`/`tools/call`（`lib.rs:53-77` 无握手门禁）。这一宽容性未被测试钉住，见 ADR-0008「未验证」。
 4. `tools/call` 可带 `_meta.request_id` 作为**服务端内部**的关联 ID（缺失时自动生成 UUIDv4，`lib.rs:217-222`）；它是 snake_case 的自有字段，**不是**规范的 `_meta` 命名空间，客户端不应依赖其取值。
 
-宿主配置示例。`env` 是**宿主会话级**授权入口：仓库内容不能自提权，仓库 `.codeforge/policy.toml` 只能收紧（[ADR-0006](adr/ADR-0006-trusted-authorization-sources.md)）。
+以下两个示例中的 `command` 和工作区路径都是占位符。请将 `command` 改为本机可信的 `codeforge-mcp.exe` 的绝对路径。需要授权时，只填写你打算开放的工作区。
+
+`env` 是**宿主会话级**授权入口：仓库内容不能自提权，仓库 `.codeforge/policy.toml` 只能收紧（[ADR-0006](adr/ADR-0006-trusted-authorization-sources.md)）。
 
 只读默认（不设 `env`，写/执行/发布一律拒绝）：
 
@@ -356,7 +358,7 @@ MCP 约束（已验证，见 [PROTOCOL_DESIGN.md](PROTOCOL_DESIGN.md)）：
 {
   "mcpServers": {
     "codeforge": {
-      "command": "E:/GitHub/codeforge-engine/target/release/codeforge-mcp.exe",
+      "command": "C:/path/to/codeforge-mcp.exe",
       "args": []
     }
   }
@@ -369,13 +371,13 @@ MCP 约束（已验证，见 [PROTOCOL_DESIGN.md](PROTOCOL_DESIGN.md)）：
 {
   "mcpServers": {
     "codeforge": {
-      "command": "E:/GitHub/codeforge-engine/target/release/codeforge-mcp.exe",
+      "command": "C:/path/to/codeforge-mcp.exe",
       "args": [],
       "env": {
         "CODEFORGE_ALLOW_WRITE": "1",
         "CODEFORGE_ALLOW_EXECUTE": "1",
         "CODEFORGE_ALLOW_PROGRAMS": "cargo,python",
-        "CODEFORGE_GRANT_WORKSPACES": "E:/GitHub/codeforge-engine"
+        "CODEFORGE_GRANT_WORKSPACES": "C:/path/to/repo"
       }
     }
   }
