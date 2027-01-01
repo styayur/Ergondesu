@@ -5,11 +5,15 @@
 - 审计基线：分支 `genesis/g1-implementation` @ `ea8dd55`
 - 关联：[ADR-0002](ADR-0002-core-architecture.md) 核心架构、[ADR-0003](ADR-0003-agent-interface.md) Agent 接口、[AGENT_INTERFACE.md](../AGENT_INTERFACE.md) §4.4/§4.5/§4.6、[ROADMAP.md](../ROADMAP.md) G1 验收第 5 条、[ACCEPTANCE_MATRIX.md](../ACCEPTANCE_MATRIX.md) §2
 
+> **2.0.0 调用方式**　用 `from.path` 指向仓库内文件，或用 `from.module` 指定目录前缀。仅给出符号名会返回 `CF_ANALYSIS_INVALID_QUERY`。`edge_kinds` 只接受 `import` 和 `manifest_dependency`。另传 `semantic` 可在指定位置查询 Rust 或 TypeScript 语言服务器，需要宿主配置和 Execute 权限，结果单列在 `data.semantic`。见[迁移指南](../INTEGRATION.md#mcp-与语义查询)。
+>
+> 决策 6 描述的是设计目标。2.0.0 的 `manifest_dependencies` 只把包名写入 `to`，不保留版本约束。无法读取的文件或解析失败的 JSON、TOML 会被跳过，不会记入 `unresolved`。检查清单覆盖率时，需另行核对原文件。
+>
 > 编号说明：本 ADR 当初跳过 0008，是因为该编号预留给协议版本协商（§7 待办 F 项）且尚未撰写，以免与 ADR-0007 §8 的前向引用冲突。0008 现由 [ADR-0008](ADR-0008-mcp-protocol-version-support.md) 占用。
 
 ## 背景
 
-G1 现状把「依赖分析」记为能力不存在，这是事实，但也停在了事实层面：
+G1 启动时，依赖分析有以下限制：
 
 - `dependency_trace` 在 dispatch 处**硬编码**返回 `CF_ANALYSIS_UNAVAILABLE`（`crates/codeforge-mcp/src/tools.rs:118-121`），从未读取任何源文件。
 - `project_map` 只按一级目录分组，`"edges"` 恒为 `[]`，并发出 `CF_NO_IMPORT_RESOLUTION` 告警（`tools.rs:268-277`）。
@@ -20,7 +24,7 @@ G1 现状把「依赖分析」记为能力不存在，这是事实，但也停�
 
 | 关系 | 语义 | 现状 |
 |---|---|---|
-| 项目级依赖 | 清单文件声明的包依赖（`Cargo.toml [dependencies]`、`package.json dependencies`、`pyproject.toml [project.dependencies]`、`go.mod require`） | 不存在 |
+| 项目级依赖 | 清单文件声明的包依赖（`Cargo.toml [dependencies]`、`package.json dependencies`、`pyproject.toml` 中 `[project]` 下的 `dependencies`、`go.mod require`） | 不存在 |
 | 文件导入 | 源文件里的 `use` / `import` / `#include` / `require` 声明 | 不存在 |
 | 符号引用 | 函数/方法调用指向同名符号 | 存在，但是**名称子串/精确匹配**，非语义解析 |
 
@@ -121,7 +125,7 @@ G1 现状把「依赖分析」记为能力不存在，这是事实，但也停�
 | 全程只读 / 能力边界 | `scripts/verify_mcp_agent_acceptance.py` 条件 5 迁移 | 通过（exit 0）：只读链新增 `readonly_dependency_trace`；`dependency_trace_resolves_real_edge`（`src/main.rs` → `src/lib.rs`，`kind: import`，`provenance: syntax`，`line: 1`）；`dependency_trace_never_claims_semantic`（`capability.level == "syntax"`）；`dependency_trace_reports_limits`（10 条）；`unsupported_language_counted`（`coverage.unsupported_files == 1`，即 README.md）；三条边界拒绝 `boundary_symbol_selector_refused`（`CF_ANALYSIS_INVALID_QUERY`/`invalid_input`）、`boundary_escaping_selector_refused`（`CF_PATH_ESCAPE`/`denied`）、`boundary_semantic_edge_kind_refused`（`CF_INVALID_INPUT`/`invalid_input`）；`workspace_unchanged == true`。外部 Agent 条件 1–2 仍如实标 BLOCKED |
 | 工作区整体 | `cargo test --workspace --exclude codeforge-desktop`、`cargo clippy -p codeforge-core -p codeforge-engines -p codeforge-mcp --all-targets -- -D warnings`、`cargo fmt --all -- --check` | 全绿（exit 0） |
 
-## 未验证
+## G1 实施时未验证的事项
 
 - 多 crate workspace（`[workspace] members`）的 Rust 跨 crate 导入：候选集需要 crate 根映射，本批不做，记入 `limits`。
 - tsconfig `paths` / package.json `imports` 别名、条件导出、打包器扩展名解析（`.ts` → `.js` 产物）：不实现，记入 `limits`。
