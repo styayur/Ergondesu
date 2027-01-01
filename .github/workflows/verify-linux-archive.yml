@@ -1,0 +1,40 @@
+name: Check Linux rehearsal archive
+on:
+  push:
+    branches: [verify/linux-mcp-be7de97a6d]
+permissions:
+  actions: read
+jobs:
+  archive:
+    if: github.repository_id == '1400085574' && github.actor_id == '324560549' && github.event.created
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    steps:
+      - name: Verify the complete rehearsal artifact and copy only the two command archives
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          gh api repos/styayur/Ergondesu/actions/artifacts/18394087826/zip > linux.zip
+          echo "36d29dae4cde4436c099ae1ff7d6bb9aa3e67913322deb5b6f83570ecc56dea1  linux.zip" | sha256sum --check
+          python3 - <<'PY'
+          import zipfile, pathlib, hashlib, json
+          root = pathlib.Path("receipts")
+          root.mkdir()
+          results = {}
+          with zipfile.ZipFile('linux.zip') as z:
+              for component in ['ergondesu-mcp','ergondesu-cli']:
+                  name = component + '-v2.0.1-x86_64-unknown-linux-gnu.tar.gz'
+                  if component == 'ergondesu-cli' and name not in z.namelist():
+                      name = 'ergondesu-v2.0.1-x86_64-unknown-linux-gnu.tar.gz'
+                  assert z.namelist().count(name) == 1 and z.getinfo(name).file_size < 25000000
+                  data = z.read(name)
+                  (root / name).write_bytes(data)
+                  results[name] = hashlib.sha256(data).hexdigest()
+          (root / 'digests.json').write_text(json.dumps(results))
+          PY
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: Linux-command-archives
+          path: receipts/
+          if-no-files-found: error
