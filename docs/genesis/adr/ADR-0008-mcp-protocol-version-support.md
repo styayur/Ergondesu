@@ -1,17 +1,21 @@
-# ADR-0008：MCP 协议版本支持策略（legacy-only @ `2024-11-05`）
+# ADR-0008：MCP 协议版本支持与兼容性
 
 - 状态：**已接受（G1 施工中）**，支持策略与兼容性测试已落地；真实客户端回落路径已于 2026-12-16 **实测**（Codex CLI 0.174.0），并据此发现并修复一处使严格客户端丢弃整个 `tools/list` 应答的字段越界缺陷（决策 8）
 - 日期：2026-12-14
 - 审计基线：分支 `genesis/g1-implementation` @ `e4498cb`（在其上继续施工）
-- 关联：[ADR-0003](ADR-0003-agent-interface.md) 协议依据与 D-03、[ADR-0007](ADR-0007-stdio-transport-concurrency.md) §8 第 8 条的前向引用、[ADR-0011](ADR-0011-mcp-delivery-route.md) 验收脚本的协议版本断言、[PROTOCOL_DESIGN.md](../PROTOCOL_DESIGN.md) §1/§2/§7 D-2/§8
+- 关联：[ADR-0003](ADR-0003-agent-interface.md) 协议依据与 D-03、[ADR-0007](ADR-0007-stdio-transport-concurrency.md) 决策 8、[ADR-0011](ADR-0011-mcp-delivery-route.md) 验收脚本的协议版本断言、[PROTOCOL_DESIGN.md](../PROTOCOL_DESIGN.md) §1/§2/§7 D-2/§8
 
+> **2.0.0 已支持两种 stdio 协议。** 使用 `2024-11-05` 时从 `initialize` 开始。使用 `2026-07-28` 时随请求提供版本与客户端能力，按需调用 `server/discover`。请从[后续决策和示例](#联合开发版增补覆盖此前的旧版服务端决策)开始阅读。
+>
+> 下文决策 1 至 9 及其测试记录对应较早的开发阶段。当时的 `-32601` 和 12 个工具不代表 2.0.0 的发现结果。服务端仍用 `-32000` 表示请求已满，决策 6 的迁移建议尚未实施。
+>
 > 编号说明：ADR-0008 此前在 [README](../README.md) 与 [ADR-0009](ADR-0009-dependency-analysis.md) 中登记为「预留」。本 ADR 占用该编号，处理 §7 待办 F 项。
 
 ## 背景
 
 待办 F 要求：执行记录的协议版本与实际 `PROTOCOL_VERSION` 不一致，须依**官方规格、真实客户端与兼容性测试**定支持策略，并同步实现、配置示例、ADR、验收矩阵与发行说明。
 
-### 代码现状（全部为本轮实测行号）
+### G1 实现与当时的行号
 
 | 现状 | 位置 | 含义 |
 |---|---|---|
@@ -103,12 +107,12 @@
 | 启动路径与配置示例进入仓库文档 | `AGENT_INTERFACE.md` §6.1「启动路径与客户端配置」：三类客户端可连性表、两条二进制途径及其证据边界、握手/列工具/调用/取消的 JSON 帧序列、四处不得误读的细节、`mcpServers` 配置示例与宿主会话级 `env` 授权说明 | **已落地**（仅写入 `docs/genesis/`；顶层 `README.md` **未**加 MCP 章节，因为已发布的 Stable `v1.1.1` 不含该服务，加上去会失实——待下一个候选切版时随发行说明一并处理） |
 | 下一个候选的发行说明必须含 MCP 启动路径 | `MIGRATION_NOTES.md` 切版清单新增必需条目 | **已落地**（条目已写入；候选尚未切版，故无发行说明文本可核） |
 | rc.4 发布页正文未被改动 | `gh release view v2.0.0-rc.4`（2026-12-14）：`publishedAt 2026-12-13T16:06:36Z`、`isDraft false`、`isPrerelease true`、6 个资产（`checksums.txt`、CLI zip、CLI tar.gz、AppImage、deb、`x64-setup.exe`），正文首段仍为「Release candidate — not stable」 | **已核实未改动** |
-| 真实客户端时代行为**已实测**（原为规格推断） | 2026-12-16，Codex CLI 0.174.0（`codex doctor`：auth ✓、`auth_mode=chatgpt`、stored ChatGPT tokens true），经 stdio 中继逐帧抓取（`server/discover` → `-32601` → `initialize` → `notifications/initialized` → `tools/list`）：客户端**确实回落** `initialize`，未因 `-32601` 放弃；`server/discover` 缺席**不是**连接失败的原因 | **已落地**（观测，非推断） |
+| 真实客户端时代行为**已实测**（原为规格推断） | 2026-12-16，Codex CLI 0.174.0，经 stdio 中继逐帧抓取（`server/discover` → `-32601` → `initialize` → `notifications/initialized` → `tools/list`）：客户端**确实回落** `initialize`，未因 `-32601` 放弃；`server/discover` 缺席**不是**连接失败的原因 | **已落地**（观测，非推断） |
 | `cacheScope` 越界缺陷已修复并有回归 | 修复前同一客户端报 `MCP server startup failed server_name="codeforge" error=Unexpected response type`（两次独立复现）；`cacheScope` 改为 `"public"` 并重建后，同一命令**零**启动失败、`tools/list` 返回全部 12 个工具。新增 `tools_list_carries_a_spec_valid_cache_scope`（`codeforge-mcp` lib 69 passed / 0 failed） | **已落地** |
 
-## 未验证
+## 早期实现的验证范围与未验证事项
 
-- **真实客户端时代行为已实测，但只覆盖一个客户端**：2026-12-16 以 Codex CLI 0.174.0 观测到 `-32601` ⇒ 判为 legacy ⇒ 回落 `initialize` 这条路径**确实成立**（逐帧抓取，见验证表），故本条不再是纯推断。但**仍不得**表述为「已验证与真实客户端兼容」：其他 MCP 客户端（Claude Code、Gemini CLI、各类 IDE 宿主、Python/TS SDK）未测，且同一台机器上 `claude`/`gemini`/`ollama`/`cursor-agent` 均不存在，无法就地扩测。
+- **真实客户端时代行为已实测，但只覆盖一个客户端**：2026-12-16 以 Codex CLI 0.174.0 观测到 `-32601` ⇒ 判为 legacy ⇒ 回落 `initialize` 这条路径**确实成立**（逐帧抓取，见验证表），故本条不再是纯推断。但**仍不得**表述为「已验证与真实客户端兼容」：其他 MCP 客户端（Claude Code、Gemini CLI、各类 IDE 宿主、Python/TS SDK）当时未测。
 - **`2024-11-05` legacy 修订的规范正文未逐条核对**：本轮只核实了 `2026-07-28` 的版本协商与向后兼容章节。legacy 修订自身对 `initialize` 参数、能力字段与错误码的要求未逐条比对，故「符合 legacy 修订」这一说法**未验证**。
 - **服务端不要求先握手即可服务工具**：`lib.rs:53-77` 的方法分派没有「必须先 `initialize`」闸门，故未握手的客户端也能调 `tools/list`/`tools/call`。这一宽容行为本轮既未测也未声明为契约，不得被读成「已验证 legacy 会话语义」。
 - PROTOCOL_DESIGN §8 其余各项（无状态交错、stdio 纯净性、Schema 往返）本轮**未**系统执行，不得因本 ADR 落地而被读成 §8 全部完成。

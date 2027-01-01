@@ -1,15 +1,19 @@
-# ADR-0007：MCP stdio 传输的并发调度与在飞取消
+# ADR-0007：MCP stdio 并发调度与请求取消
 
 - 状态：**已接受（G1 施工中）**，本地实现与子进程验收已完成，真实外部客户端未验证
 - 日期：2026-12-14
 - 审计基线：分支 `genesis/g1-implementation` @ `99f9a7d`（在其上继续施工）
 - 关联：[ADR-0003](ADR-0003-agent-interface.md) 传输与会话、[ADR-0006](ADR-0006-trusted-authorization-sources.md) 授权闸门、[AGENT_INTERFACE.md](../AGENT_INTERFACE.md) §2、[SECURITY_MODEL.md](../SECURITY_MODEL.md)
 
+> 本文记录 G1 的传输改造。2.0.0 已支持[两种协议版本](ADR-0008-mcp-protocol-version-support.md#联合开发版增补覆盖此前的旧版服务端决策)。客户端应按 `id` 配对应答，取消时在 `notifications/cancelled` 中指定原请求的 `requestId`。传输层收到通知后，工具仍须主动检查令牌。下文子进程测试采用的 10 秒等待上限不能代替 [CN-01](../SECURITY_MODEL.md#6-取消) 的 200 毫秒验收目标。
+>
+> 2.0.0 同时运行的请求最多 8 个。`MAX_QUEUED_REQUESTS` 的 64 个名额包括正在等待、执行和排队发送响应的请求。达到上限时服务端尝试返回 `-32000 Server busy`。若响应队列也已满或关闭，控制消息无法写入时连接会关闭。
+
 ## 背景
 
 `codeforge-mcp` 的手写 stdio 传输此前是单条串行循环：读一行 → `await handle(request)` → 写一行 → 再读下一行（原 `jsonrpc.rs:68-100`）。这使「取消」在真实交互中不可达：
 
-- `notifications/cancelled` 只有在**前一个请求已经返回**之后才会被读到。一个正在等待子进程的 `verification_run` 或 `change_apply` 把输入流完全占住，取消通知排在其后，等于永久失效。此前的回归测试只能在「令牌已提前 fire」的构造路径上通过（`change_apply_short_circuits_on_cancelled_token`），因此验收脚本条件 6 长期只能标 BLOCKED，而不是失败——因为它从来没机会被执行。
+- `notifications/cancelled` 只有在**前一个请求已经返回**之后才会被读到。一个正在等待子进程的 `verification_run` 或 `change_apply` 把输入流完全占住，取消通知排在其后，等于永久失效。此前的回归测试只能在「令牌已提前取消」的构造路径上通过（`change_apply_short_circuits_on_cancelled_token`），因此验收脚本条件 6 长期只能标 BLOCKED，而不是失败——因为它从来没机会被执行。
 - 同一循环里没有任何并发上界，也没有帧长度上界；`BufReader::lines()` 会把一条无换行的输入一直缓冲进内存。
 - 在飞请求表按 `request.id.clone().unwrap_or(Value::Null)` 注册，无 id 的消息会以 `null` 为键插入；随后任何 `requestId: null` 的取消通知都能命中它，多个无 id 请求还会互相覆盖。
 - 若取消通知先于注册到达（请求正在排队），`cancel_notification` 找不到条目就直接丢弃，之后注册的令牌永远不被取消。
@@ -17,8 +21,8 @@
 
 ## 决策
 
-1. **三段调度取代串行循环。** 输入读取与派发在当前任务上进行；每个**请求**（有可回信 id 的消息）派生一个任务执行；响统一由一个写任务落到同一个 `BufWriter`。通知（无可回信 id）**内联执行且永不回信**，因此取消通知既不会被排在长任务之后，也不会与响应通道争抢。`run_stdio` 只是 `run_stream(stdin, stdout, handle)` 的具体化，测试可用 `tokio::io::duplex` 在进程内跑同一套调度。
-2. **并发有界、排队有界、超限显式拒绝。** 同时执行的请求由 `Semaphore` 限制为 `MAX_CONCURRENT_REQUESTS = 8`；等待许可的已接受请求上限 `MAX_QUEUED_REQUESTS = 64`，超过即以 JSON-RPC `-32000 Server busy` 拒绝并附 `max_queued`。入站读取本身不阻塞在许可上，因此饱和时取消通知仍然可达。
+1. **三段调度取代串行循环。** 输入读取与派发在当前任务上进行；每个**请求**（有可回信 id 的消息）派生一个任务执行；响应由一个任务统一写入同一 `BufWriter`。通知（无可回信 id）**内联执行且永不回信**，因此取消通知既不会被排在长任务之后，也不会与响应通道争抢。`run_stdio` 只是 `run_stream(stdin, stdout, handle)` 的具体化，测试可用 `tokio::io::duplex` 在进程内跑同一套调度。
+2. **并发有界、排队有界、超限显式拒绝。** 同时执行的请求由 `Semaphore` 限制为 `MAX_CONCURRENT_REQUESTS = 8`；已接受但尚未释放名额的请求上限 `MAX_QUEUED_REQUESTS = 64`，超过即以 JSON-RPC `-32000 Server busy` 拒绝并附 `max_queued`。入站读取本身不阻塞在许可上，因此饱和时取消通知仍然可达。
 3. **消息完整性由单写者保证。** 每条响应为「一行紧凑 JSON + `\n`」写完即 `flush`；不存在两个任务交错写同一行的可能。序列化失败降级为固定的 `-32603 Unserializable response` 行，不再 `unwrap` panic。
 4. **帧上限 1 MiB，拒绝后流继续。** `read_frame` 用 `fill_buf`/`consume` 逐块读取，累计超过 `MAX_FRAME_BYTES` 即丢弃缓冲并跳过该行余下字节，回一条 `-32600 Frame exceeds the transport size limit`（`id` 为 `null`，因为超长帧的 id 已不可信），随后仍服务后续请求。
 5. **协议一致性判定固定为：**
@@ -27,7 +31,7 @@
    - 请求型方法（`initialize`/`ping`/`tools/list`/`tools/call`）以通知形态到达时**直接忽略**：无 id 就无法回信，让一次写盘或一次执行在无人接收结果的情况下发生比忽略消息更危险。
    - 非法 JSON → `-32700`；缺 `method` 或非对象 → `-32600`。
 6. **取消与注册之间不竞态。** `Server::register(id)` 先把新令牌插入在飞表，**再**消费 tombstone；`cancel_notification` 若查不到条目则把 id 记入 tombstone（上限 128，FIFO 淘汰）。两种到达顺序都只会得到「该请求被取消」这一个结果。`requestId: null` 的取消通知不再命中任何请求。
-7. **断线与收尾。** 写任务失败（客户端关闭管道）时其 `watch::Sender` 随任务返回而丢弃，读取循环立即停止 intake； stdin 结束同样停止 intake。两种情况都保留写任务直到在飞请求自然结束，随后给 `SHUTDOWN_GRACE = 10s` 等待，超时的任务随 `JoinSet` 丢弃而被取消，子进程由 `kill_on_drop` 兜底。取消优先于强杀：正常取消路径会走 `run_command` 的进程树终止。
+7. **断线与收尾。** 写任务失败（客户端关闭管道）时其 `watch::Sender` 随任务返回而丢弃，读取循环停止接收新请求。标准输入结束时也会停止接收。请求任务最多有 `SHUTDOWN_GRACE = 10s` 的收尾时间。丢弃 `JoinSet` 时中止剩余任务，随后再给写任务最多 10 秒完成输出，子进程由 `kill_on_drop` 兜底。取消优先于强杀：正常取消路径会走 `run_command` 的进程树终止。
 8. **协议版本协商不变。** 握手仍应答 `PROTOCOL_VERSION = "2024-11-05"`。本 ADR 不改动版本常量；`initialize` 中客户端声明的版本与支持策略之差已由 [ADR-0008](ADR-0008-mcp-protocol-version-support.md) 处理：定为 **legacy-only @ `2024-11-05`**，对客户端声明的各版本一律应答同一修订且**不新增错误码**——回 `-32022` 会被探测客户端判为 modern 服务端，反而破坏回落路径。**另记一处本 ADR 当时未察觉的口径冲突**：决策 2 选的 `-32000 Server busy` 落在 `AGENT_INTERFACE.md:81` 自述的「应用错误码应分配在 `-32768`–`-32000` 之外」边界上，也落在 modern 规格禁止新分配的 legacy 区间（`-32000`–`-32019`）内。本轮是 legacy 服务端，故不构成违规；转 dual-era 时须与本决策一并收敛（见 ADR-0008 决策 6）。
 
 ## 理由
@@ -58,7 +62,7 @@
 
 ## 验证
 
-进程内（`cargo test -p codeforge-mcp`，`tokio::io::duplex` 真实走 `run_stream`）：
+当时的进程内测试（2.0.0 的包名已改为 `ergondesu-mcp`。原命令为 `cargo test -p codeforge-mcp`，`tokio::io::duplex` 真实走 `run_stream`）：
 
 | 判据 | 断言位置 | 观测 |
 |---|---|---|
@@ -85,7 +89,7 @@ Windows 侧后代清理不在此测试内断言（`ping` 无后代），由 `cod
 
 **断线信号的形态（Windows 实测）**：`tokio::process::ChildStdin::shutdown` 在 Windows 上是空操作——`ChildStdio.io` 是 `Blocking<ArcFile>`，而 `Blocking::poll_shutdown` 直接返回 `Ready(Ok(()))`，管道句柄要等 `ChildStdin` 被 drop 才关闭。因此验收脚本用 `drop(stdin.take())` 制造真正的 EOF；只调 `shutdown` 会让服务端一直等一个永不到来的输入，30s 内不退出。这不是被测代码的缺陷，而是测试客户端必须自己关掉写端。
 
-## 未验证
+## G1 记录时未验证的事项
 
 - 未接入任何真实外部 MCP 客户端验证其是否会在长任务期间发取消通知、以及它对乱序响应的容忍度（属第二类验收）。
 - 未在 macOS/远端 runner 上跑子进程取消用例；unix 心跳断言目前只在 Linux 语义下推理。

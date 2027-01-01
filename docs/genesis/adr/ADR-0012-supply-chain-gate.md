@@ -5,9 +5,13 @@
 - 审计基线：分支 `genesis/g1-implementation` @ `69147ea`（合入 `origin/main` 之后）
 - 关联：[RISKS.md](../RISKS.md) R-12 / R-21 / R-22、决策 D-16、[ACCEPTANCE_MATRIX.md](../ACCEPTANCE_MATRIX.md) §4、[security/glib-backport.md](../../../security/glib-backport.md)
 
+> **2.0.0 复查**　[安全工作流](../../../.github/workflows/security.yml)固定使用 cargo-deny 0.22.3。工作区已有 17 个成员，均声明不发布。下文的成员数、告警数量和审核提交属于 G1 的两次运行。核对后续结果时，请分别确认合并提交与分支头的 SHA。
+>
+> 决策 5 的临时豁免已移除。时间类型已迁移到 `time` 和 `Timestamp`，见[公共接口](../PUBLIC_API.md#公共时间类型迁移)。仓库内的路径补丁另行核对来源和文件内容，见 [GLib](../../../security/glib-backport.md) 与 [serde_with](../../../security/serde-with.md)。
+
 ## 背景
 
-§10 步骤 7/8 与本轮待办要求「`deny.toml` 真正接入 CI，不得靠扩大忽略项或降低检查强度获得绿色结果」。逐条核对后确认现状（全部为本轮实测，非推断）：
+§10 步骤 7/8 与G1 待办要求「`deny.toml` 真正接入 CI，不得靠扩大忽略项或降低检查强度获得绿色结果」。逐条核对后确认现状（全部为本轮实测，非推断）：
 
 | 事实 | 证据 |
 |---|---|
@@ -39,7 +43,7 @@
 4. **wildcard 用「声明不发布 + `allow-wildcard-paths`」修掉，不动 `wildcards = "deny"`。** 根 `[workspace.package]` 加 `publish = false`，14 个成员以 `publish.workspace = true` 消费；`[bans] allow-wildcard-paths = true`。理由与反证：
    - 该 flag 的语义是「**私有** crate 的 path/git 依赖不再告警」，公开 crate 的 path 依赖仍报错（官方 bans cfg 文档原句 + 本轮两组实验，见验证表）。所以它豁免的是「本地源码没有 registry 版本要求」这一事实，而不是通配版本检查本身。
    - 不给 path 依赖写死版本号：实测 cargo **不接受** `[workspace.dependencies]` 里 `version.workspace = true`（`error: invalid type: map, expected a string` @ 根 `Cargo.toml:15`），只能逐条写死 `2.0.0-rc.4`，于是每次切版多出 14 处构建必改点——把一个门禁问题换成一个腐化点。
-   - 不用 `bans.allow`：该列表是 deny-by-default 语义（「列了任何条目后，不在列表里的 crate 一律被拒」），加 14 个成员等于把所有外部依赖放行。
+   - 不用 `bans.allow`：该列表是 deny-by-default 语义（「列了任何条目后，不在列表里的 crate 一律被拒」），只列出 14 个成员会拒绝未列入的外部依赖。
 
 5. **chrono 只登记一条到期自封的 ignore。** `{ id = "RUSTSEC-2026-0543", reason = …, expiry = "2027-06-30" }`。因为上游 `patched = []`，任何版本都清除不了；到期后门禁重新变红，逼迫要么完成迁移要么由 owner 明确续期。同时新增 R-22 与决策 D-16 承载真正的迁移选择（jiff / time / 续期）。不采用 `unmaintained = "none"`、不采用 `-A unmaintained`、不删 `cargo-audit` job——三者都会把「直接依赖腐烂」变成不可见。
 
@@ -56,7 +60,7 @@
 ## 后果
 
 - CI 多一个 job：`cargo install` 编译 cargo-deny + 一次全量 `cargo deny check`（本机首轮含 advisory DB 克隆）。
-- 门禁稳定态是 **0 error / 41 warning**（39 `duplicate` + 2 `license-not-encountered`）。warning 不阻塞，`multiple-versions = "warn"` 是原文件既有的取舍。
+- 当时的两次结果均为 **0 error / 41 warning**（39 `duplicate` + 2 `license-not-encountered`）。warning 不阻塞，`multiple-versions = "warn"` 是原文件既有的取舍。
 - `BSD-2-Clause`、`ISC` 两项许可当前在图中未被命中（即那 2 条 `license-not-encountered`）。保留它们，避免下次 bump 立刻变红；删除它们不减强度，故留待后续清理，不视为门禁收紧。
 - 14 个成员 `Cargo.toml` 与根 `[workspace.package]` 出现 `publish` 声明。若将来真要发布 crate，须显式移除并重新处理 wildcard 判定——这一步必须是单独决策，不能顺带发生。
 - ignore 到期即红是**设计行为**，不得在到期时用续期掩盖未做的迁移。
@@ -67,7 +71,7 @@
 |---|---|
 | `wildcards = "warn"` 或 `-A wildcard` | **否决**：直接降低检查强度换绿色 |
 | 给 14 条 path 依赖写死版本 | **否决**：cargo 不支持从 `[workspace.package]` 继承（决策 4），会把每次切版变成 14 处必改点 |
-| 用 `bans.allow` 放行成员 crate | **否决**：deny-by-default 语义会放行逻辑倒置，外部依赖全被拒或全被放（决策 4） |
+| 用 `bans.allow` 放行成员 crate | **否决**：只列出成员会拒绝未列入的外部依赖（决策 4） |
 | `unmaintained = "none"` / `-A unmaintained` / 删除 cargo-audit job | **否决**：把直接依赖腐烂变成不可见（决策 5） |
 | 本轮直接把 chrono 换成 time/jiff | **否决**：5 个成员（`codeforge-baseline`/`-benchmark`/`-fleet`/`-protocol`/`-transform`）直接依赖，且 `[chrono] features = ["serde"]` 决定报告时间戳的序列化形状，迁移须带兼容测试；与门禁接入无关，列为 D-16 |
 | 只保留 cargo-audit | **否决**：audit 不看许可/来源/通配/重复，且 yanked 只 warn，接不上 `deny.toml` 的既有意图 |
@@ -90,11 +94,11 @@
 | CI 真实执行（merge ref） | `security.yml` `cargo-deny` job | **已验证一次**：run `49313824001` / job `151738268170`（`7630dbd`，2026-12-14T14:50:13Z 起，ubuntu-latest）——`cargo install cargo-deny --version 0.22.3 --locked` 编译 1m43s，`cargo deny check` 于 14:52:13–14:52:16 结束并输出 `advisories ok, bans ok, licenses ok, sources ok`；日志里 **0 条 `error[`**、**39 条 `warning[duplicate]` + 2 条 `warning[license-not-encountered]`，与本机 Windows 结果逐类同数**；`publish.workspace = true` 在 stable/Linux 工具链下被正常解析（无 unused-manifest-key 警告）。**边界**：该 run 为 `pull_request` 事件 ⇒ 审的是 merge ref |
 | CI 真实执行（分支头，决策 8） | `workflow_dispatch` run `49318847230` | **已验证**：`ec3042a`（= 当时的 `genesis/g1-implementation` 头），2026-12-14T15:13:33Z 起，四 job 全 **success**——`cargo-deny`（job `151756195927`，15:13:37→15:15:21）日志 **0 条 `error[`**、**39 `duplicate` + 2 `license-not-encountered`，与本机及 merge-ref run 逐类同数**；`cargo-audit`（job `151756195059`，→15:16:31）末行 `warning: 2 allowed warnings found`（仅 `chrono`、`proc-macro-error`，**无 serde_json**）；`frontend-audit`、`secret-scan` 亦 success。这同时是 R-21 的分支头直接证据：门禁审的树里 `serde_json` 已是 `1.0.157` |
 
-## 未验证
+## G1 审计时未验证的事项
 
 - **分支头证据来自手动触发，不是自动化**：run `49318847230`（`workflow_dispatch`）已证明门禁能在 `ec3042a` 本身上跑绿，但 push（仅 `main`）与 schedule 两条路径**仍无各自的观测记录**，且手动触发依赖有人按下按钮——R-21 的流程性根因只被削弱、未被消除。advisory DB 的**新鲜度**不可从日志判定（`cargo-deny` 取不到库会直接 error，故绿色意味着库可用，但不等于拉到最新提交）；本机 `cargo-deny` 首轮克隆为 7.2 MB 浅库（`$CARGO_HOME/advisory-dbs/advisory-db-<hash>`），runner 侧未打印克隆进度。按 AGENTS.md，Linux runner 结果不能由本机代替，反之亦然。
 - 39 条 `duplicate` 未逐条分析可否收敛（`multiple-versions` 仍是原文件的 `warn` 取舍）。
 - deny 的检查图含全部平台边（本机 Windows 图中已出现 `gtk`/`webkit2gtk` 等 Linux-only 链），但**未在 Linux runner 复核**图差异；`[graph] targets = []` 未设，等价于全目标。
-- chrono 迁移的成本与目标库未评估（D-16 未决）。
+- 当时尚未选定 Chrono 的替代方案，后续决定见[风险记录](../RISKS.md) D-16。
 - ignore 的 `expiry = "2027-06-30"` 是工程判断而非上游承诺；owner 可缩短，不得在不迁移的情况下无限续期。
 - vendored `glib` 仍是以 `path` 进入 `[patch.crates-io]` 且 `Cargo.lock` 无 `checksum`（R-12 首项），deny 门禁**不会**为此报错——`sources` 检查只看 registry/git 来源。该项须靠 `scripts/verify_glib_backport.py` 的字节校验，两件事不可互相冒充。

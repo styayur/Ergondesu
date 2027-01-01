@@ -1,6 +1,8 @@
 # ADR-0010：证据导出的关联、类别与受控写出
 
-2.0 增量决策见 [显式工作项](../INTEGRATION.md#跨调用工作项)。未提供 operation_id 的旧调用继续采用以下会话语义。新接口采用服务端签发的句柄，单请求身份只用于响应、取消和记录。宿主提示与显式句柄互斥。
+> 2.0.0 的[显式工作项](../INTEGRATION.md#跨调用工作项)使用服务端签发的 `operation_id`，不能与宿主关联提示混用。未提供该字段时仍使用会话账本。验证结果是否仍适用，取决于回执、源码状态和事务关联。
+>
+> 下面的决策和验证表记录 G1 当时的实现。查看 2.0.0 的[分享摘要](#可选分享摘要)、[写入和配额](#磁盘发布锁范围)以及[保留和清理](../EVIDENCE_MODEL.md#11-g4-持久保留到期与可重试清理独立开发增量)时，请分别核实脱敏、历史完整性和写入权限。
 
 - 状态：**已接受（G1 施工中）**，设计已定，实施分批
 - 日期：2026-12-14
@@ -28,7 +30,7 @@
 
 1. **证据类别不可折叠，缺失必须显式列出。** 在 `codeforge-protocol` 新增 `EvidenceCategory`，取值取 ADR-0005 决策 1 的集合：`Heuristic`、`StaticAnalysis`、`CompilerVerified`、`TestVerified`、`DifferentialVerified`、`EquivalenceVerified`、`BenchmarkEvidence`、`Unverified`。`VerificationResult` 新增 `categories()`，对**每一个**类别给出 `status`（`passed`/`failed`/`skipped`/`unavailable`/`not_run`），不因某类通过就省略其他类。`evidence_level()` 与 `EvidenceLevel` **保留但降级为兼容字段**：导出与报告不得再以它作为唯一口径，文档与验收矩阵同步标注「非结论口径」。
    类别与验证槽的映射是**显式表**而非推断：`syntax`→`StaticAnalysis`、`build`→`CompilerVerified`、`tests`→`TestVerified`、`differential`→`DifferentialVerified`、`equivalence`→`EquivalenceVerified`、`benchmark`→`BenchmarkEvidence`、`typecheck`/`fuzz`→`StaticAnalysis`。`Heuristic` **不由任何验证槽产生**：它记 `not_run` 并附理由「启发式证据来自分析工具的 provenance 标注，不经验证槽」，不得因为某个槽通过就把 `Heuristic` 一并标为通过。
-   **条目以槽为单位而非以类别为单位**，这一点必须写明以免读者按「八类＝八个条目」实现或断言：八个槽各占一条（`syntax`/`typecheck`/`fuzz` 三条同属 `StaticAnalysis`，各自带独立 `status`，不折叠），加上不由槽产生的 `Heuristic`，以及仅在所有槽都未通过时才追加的 `Unverified`，因此 `categories()` 的长度是 **9 或 10**，而八个类别名全部出现。槽条目带 `slot` 字段，`Heuristic` 与 `Unverified` 不带。
+   **条目以槽为单位而非以类别为单位**，这一点必须写明以免读者按「八类＝八个条目」实现或断言：八个槽各占一条（`syntax`/`typecheck`/`fuzz` 三条同属 `StaticAnalysis`，各自带独立 `status`，不折叠），加上不由槽产生的 `Heuristic`，以及仅在所有槽都未通过时才追加的 `Unverified`，因此 `categories()` 在有检查通过时返回 9 条，覆盖 7 类。没有任何检查通过时返回 10 条，覆盖全部 8 类。槽条目带 `slot` 字段，`Heuristic` 与 `Unverified` 不带。
    映射依据已核实而非假设：`syntax` 槽由 `codeforge_engines::analyze_source`（Tree-sitter 静态分析器）产生，见 `crates/codeforge-core/src/lib.rs:1311-1316`、`:1330-1336`；`VerificationCheck`（`crates/codeforge-protocol/src/lib.rs:812-828`）**没有**规则来源字段，因此无法按规则把同一槽拆成 `Heuristic` 与 `StaticAnalysis` 两类——本表据此只把它归入 `StaticAnalysis`，不用 `command` 是否存在当代理指标（那是猜测，不是来源）。映射写入代码注释与本文档，避免同一槽在不同导出里被折叠成不同类别。
 2. **关联 ID 由服务端账本承载，不由调用方自述。** `McpServer` 新增有界 `TaskLedger`（与 `previews` 同量级的 TTL + 容量上限，超限淘汰最旧并记告警）：`change_preview` 写入 `request_id → preview_id`，`change_apply` 写入 `preview_id → transaction_id`，`verification_run` 写入 `request_id → plan_hash + 结果摘要哈希`。`request_id` 由传输层**下传**进工具（扩展 `handle_tool_with_cancellation` 的上下文参数），不再只在信封里回显。
    `evidence_export` 据此产出 `correlation: { resolved: [...], missing: [...] }`：**解析不到的环节必须出现在 `missing` 并附原因**（`no_preview`/`no_transaction`/`expired`/`ledger_overflow`），不得静默省略，也不得用占位值填充。调用方显式传入的 `preview_id`/`transaction_id`/`plan_hash` 仍要**回验**（存在、属同一 root、哈希相符），不符即 `CF_EVIDENCE_CORRELATION` 拒绝，而不是接受自述。
@@ -90,7 +92,7 @@
 | 类别集合含全部八类且缺失显式列出 | `protocol::tests::verification_categories_list_every_category_with_status` | **已落地**（`30 passed`，protocol 原 27） |
 | 折叠口径与类别口径并存且互不冒充 | `protocol::tests::categories_keep_slots_separate_where_evidence_level_folds_them` | **已落地**：`build` 通过时 `evidence_level() == Compiled` 而 `tests` 槽仍记 `NotRun`，且此时不列 `Unverified` |
 | 类别在线格式稳定 | `protocol::tests::category_evidence_serialises_with_stable_wire_names` | **已落地**：`static_analysis`/`not_run` 等 snake_case 名，无 reason 时字段缺席 |
-| `evidence_level()` 不再是导出结论口径 | `mcp::tests::evidence_export_reports_categories_not_a_single_level` | **已落地**：导出载荷含 `categories` 且八个类别名全覆盖（条目按槽展开，共 9 或 10 条，见决策 1），且断言 `evidence_level` 键**不存在**；`integrity` 仅作兼容字段 |
+| `evidence_level()` 不再是导出结论口径 | `mcp::tests::evidence_export_reports_categories_not_a_single_level` | **已落地**：该用例的导出载荷含 `categories`，覆盖全部八类（其他情况见决策 1），且断言 `evidence_level` 键**不存在**；`integrity` 仅作兼容字段 |
 | 请求→预览→事务→验证链可解析 | `mcp::tests::evidence_export_correlates_preview_transaction_and_verification` | **部分落地**：preview 与 transaction 由真实 `change_preview`/`change_apply` 产生并经账本回读（含 `files` 数与 apply 报告一致）；**verification 环节未跑真实验证**，该测试只断言它落在 `missing` 且理由为 `no_verification`。账本侧的 verification 记录由 `ledger::tests::a_recorded_verification_supplies_the_categories_the_export_reports` 覆盖 |
 | 真实 stdio 链路与第三方重算 | `codeforge-mcp/tests/stdio_evidence_export.rs::a_chain_exported_over_stdio_can_be_rehashed_by_a_third_party` | **已落地**：派生真实 `codeforge-mcp` 子进程走完 preview→apply→plan→run→export，`verification.plan_hash` 由真实 `verification_run` 解析（不再落 `missing`）；落盘清单由测试用 `sha2` **独立**重算哈希、字节数与 `bundle_hash` 后与磁盘比对，不复用产出方的 `hash_bytes` |
 | 链断裂时 `missing` 显式列出原因 | `mcp::tests::evidence_export_lists_missing_correlation_with_reason`、`ledger::tests::an_unrecorded_request_reports_no_record_for_every_stage`、`ledger::tests::a_missing_request_id_is_distinguished_from_an_empty_record` | **已落地**：四环节全部列出；「有 request_id 但无记录」记 `no_record`，「无 request_id」记 `no_request_id`，两者不混同 |
@@ -109,7 +111,7 @@
 
 ## 可选分享摘要
 
-开发分支支持 `evidence_export` 的 `mode: "share"`：需要 Read，仅允许 inline JSON，仍拒绝账本无法证实的关联声明。只复制 `data.share_summary`，不要分享 MCP 原始交互记录（传输仍可能回显请求 ID）。摘要 `schema_version: 1` 只列出诊断严重度计数、验证类别/槽位/状态及已关联或缺失的阶段；路径、自由文本、请求与工件标识、哈希和环境元数据不在摘要中。计数和状态仍可能敏感。
+2.0.0 支持 `evidence_export` 的 `mode: "share"`：需要 Read，仅允许 inline JSON，仍拒绝账本无法证实的关联声明。只复制 `data.share_summary`，不要分享 MCP 原始交互记录（传输仍可能回显请求 ID）。摘要 `schema_version: 1` 只列出诊断严重度计数、验证类别/槽位/状态及已关联或缺失的阶段；路径、自由文本、请求与工件标识、哈希和环境元数据不在摘要中。计数和状态仍可能敏感。
 
 早期实现未接入凭据扫描。当前实现会扫描摘要并报告脱敏元数据，覆盖范围见[公共接口](../PUBLIC_API.md)。摘要模式不写文件、不检验磁盘工件，也无法证明证据完整性或可信度。历史工件保留原始字节。
 
@@ -121,15 +123,17 @@
 
 历史工件的 `integrity_mismatches[].status` 区分 `incomplete`（引用字段不全）、`missing`（目标不存在）、`unusable`（路径或实体不适合作为工件）、`unreadable`（读操作失败）、`hash_mismatch`（读到字节但与已记录指纹不符）。这些状态与来源信任、签名、会话关联的 TTL 分开；并不把哈希相符当作可信。
 
-## 未验证
+**同名文件的处理。** 2.0.0 只在未启用持久保留管理、未指定 `max_retained_bytes`，且上一份清单记录的文件名与预期摘要均匹配时，才会尝试修复摘要不符的旧工件。服务会先把原始字节另存为 `quarantine-<摘要>.bin`，确认原件未再次改变后才替换。请限制隔离副本的访问权限。其他同名不同内容的工件不能直接覆盖。
 
-- 决策 1—7 现在**都有代码**，但覆盖深度不齐：决策 2 的 verification 环节在**进程内**导出测试里没有跑过真实验证（只断言它落在 `missing`），真实 stdio 验收（`tests/stdio_evidence_export.rs`）已让该环节由真实 `verification_run` 解析，但进程内那条测试仍是弱证据；决策 4 的 `provenance.category` 只会是 `repository`，`trusted` 与 `synthesized` **本构建中不可能出现**，因为没有可信外部内容来源；决策 6 的脱敏管道本身尚不存在。任何「已完成」表述都不得把这三点说成已验证。
+## 历史验证范围与后续变化
+
+- 决策 1—7 现在**都有代码**，但覆盖深度不齐：决策 2 的 verification 环节在**进程内**导出测试里没有跑过真实验证（只断言它落在 `missing`），真实 stdio 验收（`tests/stdio_evidence_export.rs`）已让该环节由真实 `verification_run` 解析，但进程内那条测试仍是弱证据；决策 4 的 `provenance.category` 只会是 `repository`，`trusted` 与 `synthesized` **本构建中不可能出现**，因为没有可信外部内容来源；决策 6 的脱敏管道当时尚不存在。2.0.0 的脱敏范围另见[公共接口](../PUBLIC_API.md#默认凭据输出脱敏)。任何「已完成」表述都不得把这三点说成已验证。
 - 关联账本的作用域是**单个服务端实例/进程**（`correlation.scope == "single_session"`），不把同实例重新 `initialize` 当作新账本。新增真实 stdio 集成测 `a_new_server_does_not_restore_correlation_from_workspace_history`：A 完成链并导出后退出，B 使用相同 root/request_id，分别自述 A 的 preview/transaction/plan 均应在新增写入前拒绝；无自述导出四阶段 `no_record`、槽 `not_run`，但磁盘 `prev_hash` 继续链接且旧清单字节不变，本机 Windows GNU 三条 stdio 测 passed/exit 0，run `49819450264` @ `1420c8c` 已在 Windows/Linux 原生测试中逐名通过（job `153497525510` / `153497525547`）。新增跨工作区拒绝与混合根标记：记录最初 root，跨根写入账本后不可再作为任一 root 的有效导出链；未记录请求仍允许导出明确缺失，不按 root 拼链。根检查、correlation 和 verification 在同一账本锁内形成固定快照，自述 ID 回验同一快照，避免 review 等待期间另一次记录串入；最终版本本机 Windows GNU 复验 exit 0：fmt check、scoped clippy `-D warnings`、MCP 76 passed / workspace 19 passed / stdio 3 passed，包含固定快照与新磁盘清单续链断言；后续 run `49819450264` @ `1420c8c` 的 Windows/Linux 原生测试已逐名通过：MCP 两侧均 76、stdio 均 3、workspace Windows 19 / Linux 18，完整范围见 ACCEPTANCE_MATRIX §3.8，不以 MSRV check 冒充测试。
 - `missing` 中的 `expired` 与 `ledger_overflow` 只是**候选原因**：账本只能观测到「记录已不在且此前发生过淘汰」，无法确证某一条记录为何消失。新增 `ttl_eviction_on_write_reports_expiry_without_waiting` 通过直接将 `touched` 设为 TTL 之前，无睡眠地测试既有写触发清理，本机 Windows GNU passed/exit 0，run `49819450264` @ `1420c8c` 已在 Windows/Linux 原生测试中逐名通过（job `153497525510` / `153497525547`）。这是 rc.5 时的历史行为：仅时间流逝仍可读到旧记录。收尾开发分支改为读写均清理，达到 30 分钟无更新的记录不再供新读取使用。已取得的导出快照由读取方持有，不受后续内存清理影响。仅为已观测到淘汰的请求回报 `expired`/`ledger_overflow`；删除标记最多保留 64 条、30 分钟，标记不在时只报告 `no_record`。此 TTL 不删除磁盘工件或历史清单，也不承诺多文件导出的原子性。
 - 原子写新增三条确定性失败测试与统一临时文件清理，本机 Windows GNU 三测已通过（见验证表），run `49819450264` @ `1420c8c` 已在 Windows/Linux 原生测试中逐名通过（job `153497525510` / `153497525547`）。未覆盖实际磁盘写满/写入中断/`sync_all` 故障，也未改变 unix 目录 `sync_all` 失败被忽略的现行语义，不将三条测试等同于全部 I/O 故障已验。
 - 受控写出存在一处**未闭合的 TOCTOU**：`enforce_ancestor_boundaries` 用 `symlink_metadata` 检查既有祖先后，`create_dir_all` 与 temp 文件的 `create_new` 之间，目录组件仍可被替换为链接。Rust std 不暴露 `openat` 类 dirfd 接口，可移植闭合需要平台 API；当前只做到「既有链接拒绝 + 末段 `create_new` 防抢占」，**该窗口未测也未闭合**。
 - 未指定 `max_retained_bytes` 时，证据目录仍无强制增长上限。按次配额是拒绝新写入的控制，不是磁盘过期、归档或清理策略；历史文件不会因启用配额而消失。
-- 篡改检测的语义是「**报告并修复**」：`recheck_previous_manifest` 在写出前回算，随后 `write_artifact` 用正确字节替换被篡改的同名文件。被篡改的原始字节**不落盘保留**，只有其 SHA-256 记入 `integrity_mismatches.found`。若要求保留篡改副本，需要改为拒绝写出，那是不同的语义决策，本文档未做。
+- 早期篡改检测的语义是「**报告并修复**」：`recheck_previous_manifest` 在写出前回算，随后 `write_artifact` 用正确字节替换被篡改的同名文件。被篡改的原始字节**不落盘保留**，只有其 SHA-256 记入 `integrity_mismatches.found`。2.0.0 已调整这一行为，详见上文同名文件的处理。
 - ~~`evidence_export` 的工具注解仍是 `readOnlyHint: true`（`registry.rs`），而 `destination.kind == "path"` 会写盘……**未在本轮修改**，因为改动注解是线协议可见变化，需单独授权与说明。~~ → **已处置（注解改为 `readOnlyHint: false`）**：`registry.rs` 的 `evidence_export` 注解从 `read_only.clone()`（`readOnlyHint: true`）改为 `json!({ "readOnlyHint": false })`，与其 `destination.kind == "path"` 写 `.codeforge/evidence/` 的行为一致（inline 只读模式亦不谎称 readOnly，因静态注解不能随调用变化）。新增回归测 `registry::tests::evidence_export_is_not_annotated_read_only`（断言 `readOnlyHint` 不为 `Some(true)`，对 false-or-absent 均通过、能捕获回退为 true）。**线协议可见变化但非已发布契约破坏**：MCP 二进制从未进入 rc.1–rc.4 发行资产（[ADR-0008](ADR-0008-mcp-protocol-version-support.md) 决策 7），已在 [MIGRATION_NOTES](../MIGRATION_NOTES.md) §5 的 rc.5 客户端可见变化中登记。**残留（本 ADR 不处置，仅登记观察）**：`diagnostics_run` 注解仍为 `readOnlyHint: true`（`AGENT_INTERFACE.md:272` 附「外部引擎时为 false」的措辞），但 diagnostics_run 无 workspace 写入（外部分析器只读源码、输出 findings），注解值本身可辩护，ADR-0010 未将其 Flag 为行为不一致，故不改其注解值；其「外部引擎时为 false」的措辞与静态注解不符属另一文档准确性观察，登记于 EXECUTION_STATE 而不在此扩 scope。
 - 锁上移后 `codeforge-transform` 新增对 `codeforge-workspace` 的依赖边；`cargo tree` 的 DAG/无环复核结果见 `EXECUTION_STATE.md` 对应账本行。
 - `syntax` 槽的规则来源拆分**已核实为不可行**：`VerificationCheck` 无来源字段，故按决策 1 只归入 `StaticAnalysis`，`Heuristic` 记 `not_run`。仍未核实的是：`analyze_source` 内部哪些规则属启发式、哪些属确定性静态分析——若将来要拆分，需要 `VerificationCheck` 先携带规则来源，那是协议变更（受 ADR-0002/决策 D-06 约束）。

@@ -1,9 +1,13 @@
-# ADR-0011：MCP 服务的发行投递路线
+# ADR-0011：MCP 服务的独立发行与归档验证
 
 - 状态：**已接受（G1 施工中）**，Windows zip 路径本地实测落地；Linux/tar 路径与 `release.yml` 改动无 run 证据
 - 日期：2026-12-14
 - 审计基线：分支 `genesis/g1-implementation` @ `e4498cb`（在其上继续施工）
 - 关联：[ADR-0008](ADR-0008-mcp-protocol-version-support.md) 验收脚本的协议版本断言、[AGENTS.md](../../../AGENTS.md) 发行身份口径、`DEPENDENCY_GRAPH.md:85` 适配器平级约束
+
+> 2.0.0 的 Windows 和 Linux MCP 归档以 `ergondesu-mcp-` 开头。验证来源和摘要后解压，在客户端配置中填入 `ergondesu-mcp.exe` 或 `ergondesu-mcp` 的绝对路径。服务端支持两种 stdio 协议和 13 个工具。详见 [2.0.0 发行说明](../../releases/v2.0.0.md)及[迁移指南](../INTEGRATION.md#mcp-与语义查询)。
+>
+> 下文保留早期候选的包名、工具数及当时的验证结果。验证表中带 rc.4 名称的 MCP 压缩包是本地打包样本。正式发布的 rc.4 资产不含该服务。
 
 ## 背景
 
@@ -77,7 +81,7 @@
 | 已发布资产可被回读验证 | publish job 新增「下载已发布资产后解压 Linux MCP 归档并跑同一脚本」步骤 | **已写入，无 run 证据** |
 | 验收脚本断言协议版本 | `EXPECTED_PROTOCOL_VERSION = "2024-11-05"` 字面量 + `protocol_version_matches_server` 检查（此前只记录不断言） | **已落地**：实跑 `protocol_version: 2024-11-05` |
 
-## 未验证
+## G1 记录时未验证的事项
 
 - **Linux/tar 路径完全未实测**：打包脚本的 tar 分支（含 `0o755` 可执行位与 `extract_release_archive.py` 的 `tarfile` 解压）本机无 Linux，从未产出或解开过真实归档。Windows zip 的全绿**不得**被表述为「两个平台的投递路线都已验证」。
 - **`release.yml` 的改动没有真实 run 证据**：该 workflow 只在 tag push 或 `workflow_dispatch` 时执行，本轮未切版也未手动触发，故「发行链构建 MCP 服务」与「已发布资产回读验证」两条只有写入的 workflow 文本。下次切候选时必须把这两条列为必需观察项，跑通后再改状态。
