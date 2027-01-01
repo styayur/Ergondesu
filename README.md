@@ -6,7 +6,7 @@ Use Ergondesu to scan a local project, preview a proposed change and check the r
 
 The CLI and Model Context Protocol (MCP) server ship in separate archives. Point your MCP client at the absolute path to `ergondesu-mcp`. Language servers require separate configuration and execution grants.
 
-[Download latest](https://github.com/styayur/Ergondesu/releases/latest) · [Genesis 2.0 release notes](docs/releases/v2.0.0.md) · [Guides](docs/README.md) · [简体中文](README.zh-CN.md)
+[Download latest](https://github.com/styayur/Ergondesu/releases/latest) · [v2.0.1 release notes](docs/releases/v2.0.1.md) · [Guides](docs/README.md) · [简体中文](README.zh-CN.md)
 
 [![CI](https://github.com/styayur/Ergondesu/actions/workflows/ci.yml/badge.svg)](https://github.com/styayur/Ergondesu/actions/workflows/ci.yml)
 [![Security](https://github.com/styayur/Ergondesu/actions/workflows/security.yml/badge.svg)](https://github.com/styayur/Ergondesu/actions/workflows/security.yml)
@@ -16,9 +16,9 @@ When upgrading, back up `.codeforge.toml` and `.codeforge/`. Use the same instal
 ## First scan
 
 Download the Windows or Linux x86-64 CLI archive. Compare its SHA-256 with
-`checksums.txt` and [verify GitHub build provenance](docs/releases/v2.0.0.md)
-before extracting `ergondesu` to a directory on your PATH. Windows packages
-are unsigned. The v2 CLI archive includes only the new command name.
+`checksums.txt` and [verify GitHub build provenance](docs/releases/v2.0.1.md)
+before extracting `ergondesu` to a directory on your PATH. The Windows CLI
+is unsigned. Check installer signatures separately. The v2 CLI archive includes only the new command name.
 Desktop packages require WebView2 on Windows or WebKitGTK on Linux.
 Install optional [language tools](docs/ENGINES.md) separately.
 
@@ -62,7 +62,7 @@ restrict it. Check the [security guide](docs/SECURITY.md) for details and
 
 ## Development
 
-From a v2.0.0 checkout, install the CLI on your Cargo path or build both tools locally. Source builds also provide the legacy names `codeforge` and `codeforge-mcp`. The Rust SDK lives in `crates/ergondesu-sdk`.
+From a v2.0.1 checkout, install the CLI on your Cargo path or build both tools locally. Source builds also provide the legacy names `codeforge` and `codeforge-mcp`. The Rust SDK lives in `crates/ergondesu-sdk`.
 
 ```sh
 cargo install --locked --path crates/codeforge-cli
