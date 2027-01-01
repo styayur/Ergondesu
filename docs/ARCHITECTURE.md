@@ -1,7 +1,7 @@
 # Architecture
 
-CodeForge joins analysis and change verification through shared contracts while
-preserving language-native semantics. CLI and desktop call the same core; no
+Ergondesu joins analysis and change verification through shared contracts while
+preserving language-native semantics. CLI, desktop and MCP call the same core. No
 background service, database or model is required for a CLI invocation.
 
 ## Data flow
@@ -27,6 +27,9 @@ promise incremental Tree-sitter caching or semantic resolution.
 
 | Crate | Responsibility |
 |---|---|
+| `ergondesu-cli` | CLI commands, including the `codeforge` source-build alias |
+| `ergondesu-mcp` | MCP over standard input and output, operation IDs and verification receipts |
+| `ergondesu-sdk` | Rust API for embedding the engine and host policy |
 | `codeforge-protocol` | Diagnostic, transformation, verification and SARIF data |
 | `codeforge-workspace`, `codeforge-git` | Enumeration, hashes, language detection and changed-file selection |
 | `codeforge-engines` | Native grammars, selected rules, tool discovery and adapters |
@@ -55,8 +58,7 @@ Transactions retain original/transformed content and history under
 results. Fleet adds `run.json`, `summary.md`, `tasks.json` and per-repository
 bundles under the configured report directory. Task/run/repository identifiers
 in existing `tracing` spans associate execution with evidence, without a new
-tracing service or dashboard. See [Evidence Model](EVIDENCE_MODEL.md).
+tracing service or dashboard. See [Evidence Model](EVIDENCE_MODEL.md) and [Genesis API (中文)](genesis/PUBLIC_API.md).
 
 The baseline records reviewed debt; it does not suppress evidence or prove a
-change safe. No Rust crate or runtime service is shared with LCE. Optional
-language tools and CodeQL remain external processes supplied by the user.
+change safe. Optional language tools and CodeQL remain external processes supplied by the user.

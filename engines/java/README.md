@@ -1,3 +1,3 @@
 # Java engine
 
-Java tools execute as worker processes. The Rust daemon never starts a JVM on the hot path.
+Built-in Java review uses Tree-sitter without starting a JVM. Project verification can invoke Maven or Gradle with [host authorization](../../docs/SECURITY.md).

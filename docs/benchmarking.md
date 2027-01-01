@@ -33,9 +33,8 @@ not establish a speedup or a memory improvement. Working set is the Windows
 resident-memory analogue; sampled private bytes are not peak RSS. Optional
 context/SARIF commands are not exercised by this scan benchmark. The merged CLI
 was 15,565,312 bytes, approximately 2.81% larger than the original; the stage
-binary above is not the final merged binary. Cargo.lock retains 516 packages,
-501 external. No Rust dependency was added; the existing frontend source-map-js
-received a patch update. This documentation revision has no runtime changes.
+binary above is not the final merged binary. At that stage Cargo.lock contained 516 packages,
+501 external. That upgrade added no Rust dependencies and patched the frontend source-map-js package.
 
 Raw [before](archive/benchmark-history/upgrade-20261012/before.json),
 [Fleet](archive/benchmark-history/upgrade-20261012/phase1.json),
@@ -48,8 +47,8 @@ uses a different harness and is not a like-for-like baseline.
 ## Reproduce measurements
 
 ```bash
-cargo build --release --locked -p codeforge-cli
-codeforge scan fixtures/python --json
+cargo build --release --locked -p ergondesu-cli
+./target/release/ergondesu scan fixtures/python --json
 cargo bench -p codeforge-core --bench runtime
 cargo bench -p codeforge-fleet --bench fleet
 ```
@@ -93,7 +92,7 @@ The runner uses a warm-up and measured samples, recording mean, median, variance
 standard deviation, P95, minimum and maximum. Environment records include the
 operating system, architecture, logical CPUs, CodeForge version, Git commit and
 worktree state when available, plus `rustc` and `cargo` versions. Run
-`codeforge benchmark . --samples 5` only for a trusted project. A command may
+`ergondesu benchmark . --samples 5` only for a trusted project with [permission to execute the benchmark](SECURITY.md). A command may
 modify files or access the network.
 
 Preserve full measurements and regressions. Record command, hardware, software,

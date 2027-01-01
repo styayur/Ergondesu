@@ -1,4 +1,4 @@
-> Historical snapshot. Claims and versions on this page are not current guidance.
+> Historical v0.2.1 snapshot. The Rust `len()` suggestion listed below was later [reclassified as requiring review](rust-length-rule.md). Use the [current README](../../../README.md) for installation and [current verification guide](../../VERIFICATION.md) for command configuration.
 
 <p align="center">
   <img src="../../../apps/desktop/src-tauri/icons/128x128.png" alt="CodeForge Engine logo" width="112" />

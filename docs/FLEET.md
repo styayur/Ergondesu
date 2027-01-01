@@ -44,21 +44,27 @@ patterns = [
 ]
 ```
 
-`fleet.toml` selects repositories and fleet-wide policy. Each repository may
-still provide `.codeforge.toml` for its native verification commands. Detected native commands and explicit project commands may execute during
-verification. Review the repository and command configuration before running
-untrusted projects; these processes inherit host permissions.
+Replace `workspace_root` and the repository names with your own paths.
+Review each repository's `.codeforge.toml` and detected native commands.
+They can run with your account's permissions.
+
+The [host](SECURITY.md) must grant Write on the fleet root even for a
+preview because it creates reports. Keep `--report-dir` inside that root.
+Each repository needs Read and Analyze. Format and refactor also need
+Prepare and, when applied, Write. Review, format, optimize, verify and
+external analysis require Execute. Authorize only the necessary programs.
+Opening a pull request also requires Publish.
 
 ## Commands
 
 ```bash
-codeforge fleet audit --config fleet.toml
-codeforge fleet review --config fleet.toml --risk low
-codeforge fleet format --config fleet.toml --dry-run
-codeforge fleet refactor --config fleet.toml --risk medium --dry-run
-codeforge fleet optimize --config fleet.toml --require-benchmark
-codeforge fleet verify --config fleet.toml
-codeforge fleet report --config fleet.toml --report-dir .codeforge/fleet
+ergondesu fleet audit --config fleet.toml
+ergondesu fleet review --config fleet.toml --risk low
+ergondesu fleet format --config fleet.toml --dry-run
+ergondesu fleet refactor --config fleet.toml --risk medium --dry-run
+ergondesu fleet optimize --config fleet.toml --require-benchmark
+ergondesu fleet verify --config fleet.toml
+ergondesu fleet report --config fleet.toml --report-dir .codeforge/fleet
 ```
 
 Transformation commands are preview-only unless `--apply` or `--open-pr` is
@@ -70,7 +76,7 @@ sandbox. See [Security](SECURITY.md).
 ## Scheduling and status
 
 Repository tasks run concurrently with a default limit of
-`min(CPU / 2, 4)`. Benchmarks are never run in parallel with other benchmark
+half the available logical CPUs, rounded down and limited to 1–4 tasks. Benchmarks are never run in parallel with other benchmark
 work. A failure in one repository does not abort the fleet run. The final run
 status is `success`, `partial_success`, or `failed`; individual repositories can
 be `success`, `findings`, `verification_failure`, `missing_tool`,
@@ -122,7 +128,7 @@ policy. Missing, skipped and not-run required checks block application; explicit
 failures block even when the corresponding check is optional. These gates do
 not claim semantic equivalence.
 
-PR mode checks all PR states before creation. Lookup failure or ambiguity refuses
+[PR mode](pr-mode.md) checks all PR states before creation. Lookup failure or ambiguity refuses
 creation. Existing local branches are never reset, closed PRs are not reopened,
 and publishing retries skip empty commits and reuse an existing PR. Starting
 another PR from an existing automation branch is refused: return to the intended

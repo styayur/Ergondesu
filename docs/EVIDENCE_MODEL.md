@@ -19,8 +19,9 @@ related-test suggestions remain heuristic even when a name has only one match.
 
 ## Protocol labels and check results
 
-The existing `EvidenceLevel` labels summarize execution; they are not new proof
-classes or substitutes for the full result:
+The legacy `EvidenceLevel` field summarizes one aspect of execution. Use
+the per-check categories for a conclusion. A higher-priority label can hide
+another check's failure.
 
 | Label | Interpretation |
 |---|---|
@@ -49,7 +50,8 @@ Review responses include a `coverage` object alongside diagnostics. It records:
 - requested language filters, indexed files, selected files and submitted files;
 - per-language discovered and selected counts;
 - relevant engine availability and reasons for missing tools;
-- whether external analysis was requested;
+- whether external analysis was requested and which external analyzers ran (`external_runs`);
+- which inputs came from cache (`cache_hits`);
 - explicit limitations, including that submitted-file counts are not line or
   branch coverage and that zero diagnostics do not prove absence of defects.
 

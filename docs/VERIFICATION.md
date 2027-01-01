@@ -23,25 +23,26 @@ cwd = "."
 timeout_secs = 600
 ```
 
-Supported keys are `format`, `lint`, `syntax`, `typecheck`, `build`, `test`,
-`fuzz`, `differential`, `equivalence` and `benchmark`. Format/lint configuration
-takes precedence over corresponding detected syntax/typecheck commands. Native
-project detection can supply commands when supported; inspect configuration and
-tool status before running unfamiliar projects.
+The verification plan reads `syntax`, `typecheck`, `build`, `test`, `fuzz`,
+`differential`, `equivalence` and `benchmark`. Entries named `format` or `lint`
+do not fill the syntax or typecheck slots. Use a bare program name and a
+workspace-relative `cwd` without `..`. The loader ignores path-shaped programs
+and absolute or parent-traversing working directories. Detection can supply
+native commands for missing entries. Review these before authorizing execution.
 
 ```bash
-codeforge doctor .
-codeforge verify .
-codeforge benchmark . --samples 5
+ergondesu doctor .
+ergondesu verify .
+ergondesu benchmark . --samples 5
 ```
 
 These commands can execute installed tools. Builds/tests may modify files or
 access the network. The runner uses explicit arguments, timeouts and bounded
-output; it inherits the environment and host permissions. See [Security](SECURITY.md).
+output. The host must authorize execution for the workspace and programs. The runner filters the environment but retains your account permissions. See [Security](SECURITY.md).
 
 ## Interpret results and application gates
 
-Check each stage's status, command, output and evaluated candidate. `Unavailable`,
+Use `ergondesu verify . --json` to check each stage's status, command, output and evaluated candidate. A zero exit from `verify` alone does not establish that all checks passed. `Unavailable`,
 `Skipped` and `NotRun` do not establish success. A passing test suite only covers
 what that suite checks; a benchmark cannot establish equivalence.
 

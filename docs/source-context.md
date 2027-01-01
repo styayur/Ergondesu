@@ -1,10 +1,10 @@
 # On-demand context and impact suggestions
 
-Experimental and included in the v1.1.1 package; never part of the default scan path.
+The v2 CLI retains these experimental commands from CodeForge Engine. They run only on request.
 
 ```bash
-codeforge context . --query verification --limit 10 --max-bytes 32768
-codeforge impact . --depth 4 --graph
+ergondesu context . --query verification --limit 10 --max-bytes 32768
+ergondesu impact . --depth 4 --graph
 ```
 
 Both commands print JSON, run locally, and read source without applying changes,

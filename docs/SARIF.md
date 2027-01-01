@@ -3,19 +3,21 @@
 ## Export diagnostics
 
 ```bash
-codeforge review . --sarif > codeforge.sarif
-codeforge ci . --changed --baseline .codeforge/baseline.json --fail-on new --sarif regressions.sarif --new-only
+ergondesu review . --sarif > codeforge.sarif
+ergondesu ci . --changed --baseline .codeforge/baseline.json --fail-on new --sarif regressions.sarif --new-only
 ```
 
-The current source serializes standard SARIF 2.1.0 camelCase fields. Earlier
+The first command redirects stdout through your shell. The second runs CI checks and needs host Write permission for its workspace-relative SARIF file. See [regression CI](regression-ci.md).
+
+Ergondesu serializes standard SARIF 2.1.0 camelCase fields. Earlier
 CodeForge exports, including v0.2.2, may contain legacy snake_case fields; do not
 assume an older binary has the current wire-format fix. Baselines classify
 findings independently of whether they are exported.
 
-## Import external evidence (Experimental, source only)
+## Import external evidence (experimental)
 
 ```bash
-codeforge import-sarif report.sarif --root . --language rust
+ergondesu import-sarif report.sarif --root . --language rust
 ```
 
 This reads a supplied report and emits JSON without running its producer.
@@ -33,7 +35,7 @@ not validated against a source revision.
 
 ## Optional CodeQL process
 
-The explicit `codeforge codeql` command uses a user-supplied executable, existing
+The explicit `ergondesu codeql` command uses a user-supplied executable, existing
 database and local queries. It does not install CodeQL, create databases or join
 the default scan path. A real CodeQL installation was unavailable for integration
 testing; fake-CLI tests validate argument handling and failure behavior only.

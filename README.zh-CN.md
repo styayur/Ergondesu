@@ -4,18 +4,18 @@
 
 用 Ergondesu 扫描本地项目，预览拟议的修改，再检查结果。内置分析可离线运行。项目由 CodeForge Engine 演进而来，会记录哪些修改获得了授权、哪些已经执行。
 
-Genesis 源码版可用 `cargo build --locked -p ergondesu-cli -p ergondesu-mcp` 构建。运行 `ergondesu scan .` 或将 MCP 客户端指向 `ergondesu-mcp` 的绝对路径。Rust SDK 位于 `crates/ergondesu-sdk`。语义工具需另行配置并授权执行。Windows 包未签名，安装前核对校验和及 GitHub 构建来源证明。
+命令行工具和模型上下文协议（MCP）服务端分别打包。将 MCP 客户端指向 `ergondesu-mcp` 的绝对路径。语言服务器需另行配置并授权执行。
 
 [下载最新版本](https://github.com/styayur/Ergondesu/releases/latest) · [Genesis 2.0 发行说明](docs/releases/v2.0.0.md) · [使用指南](docs/README.md) · [English](README.md)
 
 [![CI](https://github.com/styayur/Ergondesu/actions/workflows/ci.yml/badge.svg)](https://github.com/styayur/Ergondesu/actions/workflows/ci.yml)
 [![Security](https://github.com/styayur/Ergondesu/actions/workflows/security.yml/badge.svg)](https://github.com/styayur/Ergondesu/actions/workflows/security.yml)
 
-保留 `.codeforge.toml`、`.codeforge/` 和原桌面安装身份。源码构建保留旧命令入口。MCP 调用可用 `start_operation: true` 新建工作项，后续预览、应用、验证和导出传回同一 `operation_id`。执行验证并记录回执要同时授权 Execute 和 Write。事务历史含原始源码，分享前先检查导出内容。
+升级前备份 `.codeforge.toml` 和 `.codeforge/`。桌面版请沿用同类安装包，以保留原安装标识。MCP 调用可用 `start_operation: true` 新建工作项，后续预览、应用、验证和导出传回同一 `operation_id`。执行验证并记录回执要同时授权 Execute 和 Write。事务历史含原始源码，分享前先检查导出内容。
 
 ## 首次扫描
 
-下载 Windows 或 Linux x86-64 命令行压缩包，按 `checksums.txt` 校验后，将可执行文件解压到 PATH 中的目录。
+下载 Windows 或 Linux x86-64 命令行压缩包，对照 `checksums.txt` 核对 SHA-256 并[验证 GitHub 构建来源](docs/releases/v2.0.0.md)，再将 `ergondesu` 解压到 PATH 中的目录。Windows 包未签名。v2 命令行压缩包只提供新命令名。
 桌面版在 Windows 需要 WebView2，Linux 需要 WebKitGTK。可选的[语言工具](docs/ENGINES.md)需另行安装。
 
 在可信仓库中运行以下命令。
@@ -45,10 +45,12 @@ ergondesu review . --json
 
 ## 开发
 
-在 v2.0.0 源码目录中用 Cargo 安装命令行工具。
+在 v2.0.0 源码目录中，可用 Cargo 安装命令行工具，或在本地构建命令行工具和 MCP 服务端。源码构建也提供旧命令名 `codeforge` 和 `codeforge-mcp`。Rust SDK 位于 `crates/ergondesu-sdk`。
 
 ```sh
 cargo install --locked --path crates/codeforge-cli
+# 或将两项工具构建到 target/debug 目录
+cargo build --locked -p ergondesu-cli -p ergondesu-mcp
 ```
 
 参阅[架构](docs/ARCHITECTURE.md)、[开发环境](docs/DEVELOPMENT.md)、[贡献指南](CONTRIBUTING.md)和[变更记录](CHANGELOG.md)。

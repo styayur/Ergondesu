@@ -1,6 +1,6 @@
 # Transformation Safety
 
-CodeForge separates review, beautification, refactoring, and performance work.
+Ergondesu separates review, beautification, refactoring, and performance work.
 A single transaction must not mix formatting with semantic or performance
 changes.
 
@@ -20,6 +20,17 @@ changes.
 Risk filtering is enforced by transformation class, not by a repository health
 score. Formatting cannot change dependencies, generated code, lock files,
 licenses, or architecture.
+
+## Single-workspace commands
+
+Preview a selected fix with `ergondesu apply . --rule RULE_ID` before requesting
+a write. Use `--file` and `--line` if several diagnostics match. Adding `--apply`
+requires host authorization. Inspect `ergondesu history .` and save the original
+transaction ID. For a completed transaction whose files still match, use
+`ergondesu undo . --transaction UUID` from that workspace. Replace `UUID`
+with the recorded ID. If an older hint prints `codeforge undo`, use `ergondesu`
+with the v2 CLI archive. Legacy records without integrity values are read-only.
+See [Genesis recovery](genesis/INTEGRATION.md) for interrupted operations.
 
 ## Git safety
 

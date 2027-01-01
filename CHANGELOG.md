@@ -21,13 +21,13 @@
 
 ### Added and clarified
 
-- Plan separate `codeforge-mcp.exe` / `codeforge-mcp` archives for Windows/Linux; **published rc.4 assets contain no MCP binary**. The 12-tool stdio server is **legacy-only at `2024-11-05`**: `initialize` → `notifications/initialized` → `tools/list` → `tools/call`. Legacy clients connect directly; dual-era clients can fall back after `server/discover` returns `-32601`; modern-only `2026-07-28` clients without fallback cannot connect. `cacheScope` is corrected from invalid `session` to `public`, not a claim of modern protocol support.
-- Read-only `mcpServers` configuration and host-grant guidance are in the draft. Write/Execute require host `CODEFORGE_ALLOW_*`, explicit `CODEFORGE_GRANT_WORKSPACES` and program allowlists; repository content cannot self-elevate. Publish is separate from Execute. Static tool annotations are not authorization.
+- Shipped separate `codeforge-mcp.exe` / `codeforge-mcp` archives for Windows/Linux; **published rc.4 assets contain no MCP binary**. The 12-tool stdio server is **legacy-only at `2024-11-05`**: `initialize` → `notifications/initialized` → `tools/list` → `tools/call`. Legacy clients connect directly; dual-era clients can fall back after `server/discover` returns `-32601`; modern-only `2026-07-28` clients without fallback cannot connect. `cacheScope` is corrected from invalid `session` to `public`, not a claim of modern protocol support.
+- Read-only `mcpServers` configuration and host-grant guidance are in the [rc.5 release notes](docs/releases/v2.0.0-rc.5.md). Write/Execute require host `CODEFORGE_ALLOW_*`, explicit `CODEFORGE_GRANT_WORKSPACES` and program allowlists; repository content cannot self-elevate. Publish is separate from Execute. Static tool annotations are not authorization.
 - Syntax-level dependency analysis distinguishes imports from manifest dependencies and reports ambiguity/coverage/limits. Evidence export uses server-ledger correlation and shared `_meta.request_id`, reports missing links and separates integrity/provenance/signature. The server-side success-flow script covers a success chain and seven rejection/recovery/cancellation paths; it is a repository harness, not an asset or autonomous Agent evidence.
 
 ### Changed and fixed
 
-- Cumulative PB-06/PB-07 fixes reject Windows reserved device names; centralize checked paths; bind evidence artifact names, fleet evidence IDs and roots before access; and require authorized execution roots. The eight-item public Rust API/dependency migration record in the draft distinguishes surviving bound-path changes from later main restorations: `PreparedFile.path`, raw helpers and existing error-enum variants are not falsely reported as removed. Main-restored TaskRecord, plugin, scheduler and AI interfaces remain.
+- Cumulative PB-06/PB-07 fixes reject Windows reserved device names; centralize checked paths; bind evidence artifact names, fleet evidence IDs and roots before access; and require authorized execution roots. The eight-item public Rust API/dependency migration record in the rc.5 notes distinguishes surviving bound-path changes from later main restorations: `PreparedFile.path`, raw helpers and existing error-enum variants are not falsely reported as removed. Main-restored TaskRecord, plugin, scheduler and AI interfaces remain.
 - Host program spelling recognizes variants of one executable without equating bare names with absolute paths. Source repository policy now narrows sandbox execution; repository tool-name entries no longer falsely reject resolved paths. Fleet verifies the actual post-format sandbox and refuses drift. Git spawns suppress repository-controlled monitors/hooks/local drivers and ambient VCS redirection; unknown driver sets cause refusal, while host-defined drivers remain a residual boundary.
 - Fleet `gh pr list/create` requires Publish: Execute-only hosts are refused **before stage/commit/push**. Direct git branch/stage/commit requires Write; push requires Publish and bound authorization. Real remote acceptance is pending.
 - `change_apply.require_verification` only supports syntax: other slots return `CF_VERIFY_UNAVAILABLE`; apply always verifies syntax, even with omitted/empty input. `allow_review_required` was never consumed and is removed from advertisement; risk advice is not an approval gate. `evidence_export.readOnlyHint=false` reflects path writes, which still require Write; inline mode remains read-only without elevating permissions.
@@ -49,11 +49,11 @@
 
 ## v2.0.0-rc.4 - 2026-12-13
 
-> Release candidate from the Genesis architecture reset (cut from `genesis/g1-implementation`, not `main`). Not for production. Supersedes the never-published rc.1, rc.2 and rc.3 candidates and is the first Genesis pre-release expected to publish.
+> Release candidate from the Genesis architecture reset (cut from `genesis/g1-implementation`, not `main`). Not for production. Supersedes the never-published rc.1, rc.2 and rc.3 candidates and was the first published Genesis prerelease. Its downloads did not include MCP. See the [rc.4 asset notes](docs/releases/v2.0.0-rc.4.md).
 
 ### Fixed
 
-- Release pipeline (Windows build): rc.3 routed prereleases to NSIS via `--bundles nsis`, but the flag was carried in a bash environment variable consumed by a step that defaults to PowerShell on the Windows runner, so it never expanded and Tauri fell back to `targets: "all"` and failed on the MSI bundler again. The bundle list is now resolved with a shell-agnostic GitHub Actions expression, so `--bundles nsis` reliably reaches `tauri build`. **No Rust, desktop or CLI source changed since rc.1.**
+- Release pipeline (Windows build): rc.3 routed prereleases to NSIS via `--bundles nsis`, but the flag was carried in a bash environment variable consumed by a step that defaults to PowerShell on the Windows runner, so it never expanded and Tauri fell back to `targets: "all"` and failed on the MSI bundler again. The bundle list is now resolved with a shell-agnostic GitHub Actions expression, so `--bundles nsis` reliably reaches `tauri build`. The only Rust change since rc.1 was a Windows-only test import in rc.2.
 
 ### Added
 
@@ -75,11 +75,11 @@
 
 ## v2.0.0-rc.3 - 2026-12-13 (unpublished)
 
-> **Withdrawn candidate.** Cut from `genesis/g1-implementation`; the preflight and Linux build passed but the Windows build still failed on the WiX `.msi` bundler. The rc.3 attempt passed `--bundles nsis` through a bash environment variable into a step that defaults to PowerShell, so the flag never reached `tauri build`. Superseded by v2.0.0-rc.4 (shell-agnostic bundle selection). No Rust, desktop or CLI source differed from rc.1.
+> **Withdrawn candidate.** Cut from `genesis/g1-implementation`; the preflight and Linux build passed but the Windows build still failed on the WiX `.msi` bundler. The rc.3 attempt passed `--bundles nsis` through a bash environment variable into a step that defaults to PowerShell, so the flag never reached `tauri build`. Superseded by v2.0.0-rc.4 (shell-agnostic bundle selection). Runtime code was unchanged from rc.1. The test import fix from rc.2 was retained.
 
 ## v2.0.0-rc.2 - 2026-12-13 (unpublished)
 
-> **Withdrawn candidate.** Cut from `genesis/g1-implementation`; the Linux clippy fix landed and the preflight + Linux build passed, but the Windows build job failed because Tauri's WiX `.msi` bundler rejects the alphanumeric pre-release identifier in `2.0.0-rc.2`. Publish was skipped, so no pre-release or assets were produced. Superseded by v2.0.0-rc.3 (Windows prereleases now bundle as NSIS).
+> **Withdrawn candidate.** Cut from `genesis/g1-implementation`; the Linux clippy fix landed and the preflight + Linux build passed, but the Windows build job failed because Tauri's WiX `.msi` bundler rejects the alphanumeric pre-release identifier in `2.0.0-rc.2`. Publish was skipped, so no pre-release or assets were produced. Superseded by v2.0.0-rc.3, which attempted to switch to NSIS. The switch succeeded in rc.4.
 
 ### Fixed
 
@@ -106,8 +106,6 @@
 ## v2.0.0-rc.1 - 2026-12-13 (unpublished)
 
 > **Withdrawn candidate.** This tag was cut from `genesis/g1-implementation` but its `release.yml` preflight failed the Linux clippy gate (dead `PathBuf` test import); Build/Publish were skipped, so no pre-release or assets were ever produced. Superseded by v2.0.0-rc.2.
-
-> Release candidate from the Genesis architecture reset (cut from `genesis/g1-implementation`, not `main`). Not for production.
 
 ### Added
 
