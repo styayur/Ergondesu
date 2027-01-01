@@ -1,6 +1,14 @@
 # Roadmap and maturity
 
-## Stable workflows in v1.1.1
+## Genesis v2.0.0
+
+The [release](releases/v2.0.0.md) adds the Ergondesu command names, MCP
+operation IDs and receipts, a Rust SDK and opt-in language-server queries.
+Review [coverage](EVIDENCE_MODEL.md) and baseline status remain distinct
+from verification results. See the [Genesis documentation](genesis/README.md)
+for design decisions and outstanding work.
+
+## CodeForge Engine v1.1.1
 
 Native parsing/review, reviewed baselines, CLI and desktop preview/apply/undo,
 transaction history, configurable verification, SARIF export and independent
@@ -15,14 +23,14 @@ test suggestions cannot replace a full test gate. Real CodeQL execution has not
 been certified. Desktop package build success alone does not establish end-to-end
 acceptance on every platform.
 
-## Next release candidates
+## Proposals recorded at v1.1.1
 
 Evidence coverage metadata, baseline lifecycle improvements, local symbol/scope
 analysis, project verification orchestration, reproducible before/after benchmark
 comparison and executable architecture constraints require separate design and
 test evidence. They are not silently promoted by the v1.1.1 release.
 
-## Future, not committed release scope
+## Longer-term proposals from that release
 
 Incremental parse caching, better scope/type-aware relations, a complete worker
 SDK and additional equivalence-verifier integrations require separate evidence

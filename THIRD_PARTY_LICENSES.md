@@ -1,6 +1,6 @@
 # Third-party licenses
 
-CodeForge Engine is [Apache-2.0](LICENSE) licensed. The Cargo and pnpm lockfiles
+Ergondesu (formerly CodeForge Engine) is [Apache-2.0](LICENSE) licensed. The Cargo and pnpm lockfiles
 are the dependency inventories. This summary is not a complete distribution
 notice bundle; review the exact dependencies and artifacts before publication.
 
@@ -20,7 +20,7 @@ redirects Monaco's embedded sanitizer import to the locked npm package.
 Monaco's original MIT license and
 complete upstream third-party notices are copied unchanged into
 `apps/desktop/public/third-party/monaco-editor-0.57.0/` and accompany the built
-frontend. The viewer initializes this local graph before mounting; the loader's
+frontend. The [notice inventory](apps/desktop/public/third-party/notice-inventory.json) also lists the DOMPurify license and a SHA-256 for each file. The viewer initializes this local graph before mounting; the loader's
 default CDN distribution is not used. This addition does not make the general
 summary a complete notice bundle for every other distribution component.
 

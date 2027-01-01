@@ -1,21 +1,20 @@
 # Optional external analysis
 
-Experimental and included in the v1.1.1 package; never part of the default scan path.
+These experimental commands are available in the v2 CLI. They run only when requested.
 
-`codeforge import-sarif report.sarif --root . --language rust` imports local
+`ergondesu import-sarif report.sarif --root . --language rust` imports local
 SARIF 2.1.0 findings and code-flow paths as JSON. `diagnostic_index` associates
 path steps with findings. The importer accepts standard camelCase and older
 CodeForge snake_case fields; exports now use the standard wire format.
 
-`codeforge codeql --program C:\tools\codeql\codeql.exe --database D:\db --queries D:\queries --root .`
+`ergondesu codeql --program C:\tools\codeql\codeql.exe --database D:\db --queries D:\queries --root .`
 explicitly invokes an existing executable/database/local query input. It reuses
 VerificationPipeline, one thread, a 1024 MiB CodeQL memory hint, a 300-second
 configurable timeout, 1 MiB per output stream and a fresh temporary SARIF file.
 No default engine registration, download, database creation or service occurs.
-The executable may itself access the network or modify its database; this is
+The host must authorize execution. The executable may itself access the network or modify its database; this is
 not an OS sandbox. Only run a trusted installation with locally resolved packs.
-The runner kills the direct child on timeout and bounds inherited output pipes;
-it does not guarantee termination of all descendant processes. CLI RAM is a
+The runner limits output and cleans up the process group or Windows job on timeout. Processes outside it may survive. CLI RAM is a
 hint, not an OS-enforced limit.
 
 Import limits: 16 MiB input, 10,000 findings and 100,000 path steps. Unsupported

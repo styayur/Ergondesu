@@ -30,7 +30,7 @@ that install services, apply changes or execute untrusted project commands just
 to validate formatting. Check license/version statements against LICENSE,
 manifests and published release metadata.
 
-Render both README tables/diagrams and code blocks using GitHub-flavored Markdown
+Render both READMEs, including code blocks and any tables or diagrams, using GitHub-flavored Markdown
 at desktop and narrow widths. Inspect existing screenshots and captions; a
 welcome-screen image is not proof of a successful analysis or platform smoke.
 Use a fresh reader to check installation, maturity, evidence and security claims.
@@ -38,5 +38,4 @@ Use a fresh reader to check installation, maturity, evidence and security claims
 ## Existing CI
 
 Run the checks in [Development](DEVELOPMENT.md) and the original PR workflows. Do not change a baseline, fixture, test or
-core logic to make a documentation-only check pass. Record unresolved failures
-and release blockers in [Release preparation](RELEASE_PREPARATION.md).
+core logic to make a documentation-only check pass. Record unresolved failures and release blockers in the pull request. Keep the [v1.1.1 evidence](RELEASE_PREPARATION.md) intact.

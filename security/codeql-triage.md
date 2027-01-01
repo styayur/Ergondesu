@@ -135,9 +135,10 @@ reviewable, not to add an ignore list:
    remote security-state change; it was deliberately not done here.
 2. Whether to bring CodeQL configuration into version control (§5), and if so whether
    `vendor/**` is in scope.
-3. Whether the Linux desktop build should be added to the CodeQL matrix. Today the only
-   target that compiles glib is not the target the analysis runs on, so the six
-   `error` alerts are, strictly, reported for code the analyzer never built.
+3. Whether to reproduce the Linux desktop dependency environment during analysis.
+   The recorded runner was already Ubuntu. That identifies the host but does not
+   establish which desktop dependencies the Rust extractor resolved. Compare
+   extraction coverage with the separate [GTK3 regression and dependency checks](../.github/workflows/glib-security.yml).
 
 ## 7. Not verified
 
