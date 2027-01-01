@@ -1,6 +1,8 @@
 # ADR-0028：扩展长时间运行命令的取消支持（PB-07d 余项，review/refactor/optimize/benchmark）
 
-> `review` 和 `refactor` 只有启用 `--external` 后才有可取消的外部分析步骤。退出码 7 表示取消，退出码 2 表示验证失败。下文保留当时的命令名。
+> **后续变更**　决策 3 记录的是当时的实现。对多文件项目运行内置诊断时，即使没有子进程，取消后也可能继续扫描数秒。现在，`review` 和 `refactor` 即使未启用 `--external`，也能在内置分析切换文件时响应取消。核心仍将同一批文件交给各引擎。若在分析期间收到取消信号，核心会丢弃未完成的结果，不将其写入缓存，也不会启动后续外部分析。CLI 取消退出码仍为 7，MCP 仍返回 `CF_CANCELLED`。
+>
+> 单个文件的同步解析仍会执行到结束。文件索引和缓存校验也可能耗时。此改动未证明所有请求都能在 [CN-01](../SECURITY_MODEL.md#6-取消) 要求的 200 毫秒内停止。下文保留原决策及当时的验证范围。
 >
 > 状态：已实施（本文件与代码同一提交）。**纯增量公开 API**（新增 `*_with_cancellation`，既有非取消方法逐字保留并委托给一个永不取消的 token）、**MCP 工具及通信协议未变，无需迁移**。
 > 触发来源：[ADR-0023](ADR-0023-cli-inflight-cancellation.md) 未验证/余项「`review`/`refactor`/`optimize`/`benchmark` 仍无取消变体：Ctrl-C 对这些操作仍是杀进程；补变体属引擎层，另案」；用户指令「从授权来源和运行中取消开始复核并实施」。EXECUTION_STATE §7 第 5 项 ⑥ 余项同记。
@@ -13,7 +15,7 @@
    - `benchmark(samples)`（`crates/codeforge-core/src/lib.rs:487`）：`benchmark_command`（`:1043`，检测 `cargo bench`/`go test -bench`/`npm run bench`，或 `.codeforge.toml` 的 `[commands.benchmark]`）→ `BenchmarkRunner::measure`（`crates/codeforge-benchmark/src/lib.rs:55`）在 warmup+samples 循环里逐次 `run_command(spec.clone())`。**必然 spawn、长运行**。
    - `optimize()`（`core/src/lib.rs:505`）：`review(include_external:true)`（外部 ruff/clippy）+ 沙箱 `preview/apply` + `verify_root` + `benchmark` 经 `compare_at`（`benchmark/src/lib.rs:96`，再 `measure` 两次）。**必然 spawn、长运行**。
    - `review(options)`（`core/src/lib.rs:241`）与 CLI `refactor`（`crates/codeforge-cli/src/main.rs:724`，调 `review`）：进程内 `registry.analyze` 恒跑；外部 `run_external_review`（`core/src/lib.rs:762`，ruff `:792` / clippy `:814`，超时各 120s/300s）**仅当 `include_external`**（CLI `--external`，`review_options:1708`）。
-   - **进程内分析循环无 spawn**：`registry.analyze` 是 以 CPU 计算为主的进程内工作，对典型仓库快，且不经 `run_command`。
+   - **进程内分析循环无 spawn**：`registry.analyze` 是以 CPU 计算为主的进程内工作，对典型仓库快，且不经 `run_command`。
 4. **`CancellationToken::new()` 是永不取消的 `Clone`/`Arc` 句柄**（`crates/codeforge-protocol/src/cancellation.rs:31`），故非取消变体可委托给它而**行为逐字不变**（`is_cancelled()` 恒 false ⇒ `run_command` 的取消闸不触发，其余路径不动）。
 5. **取消已有稳定措辞与退出码**：`VerificationError::Cancelled { label }` = 「verification {label} was cancelled before completion」；`BenchmarkError::Verification` 是 `#[error(transparent)]`（`benchmark/src/lib.rs:20-21`）、`CoreError::Benchmark` 是「benchmark failed: {0}」（`core/src/lib.rs:56-57`），故一条被取消的 benchmark 显示为「benchmark failed: verification … was cancelled …」；CLI `exit_code_for`（`main.rs:508-513`）**先判** `was cancelled`/`cancelled` ⇒ 退出码 7，置于 `verification`（2）之前，用户中断不会被误报为验证失败或 benchmark 失败（ADR-0023 决策 2 的同一原则）。
 
