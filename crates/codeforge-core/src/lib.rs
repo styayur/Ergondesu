@@ -269,9 +269,9 @@ impl CodeForgeEngine {
         self.review_with_policy(options, true, None).await
     }
 
-    /// Cancellable review. The token reaches only the external analyzers
-    /// (`run_external_review`); the in-process `registry.analyze` loop has no
-    /// spawn and is not interrupted mid-analysis (ADR-0028 decision 3).
+    /// Cancellable review. Built-in analysis checks between files. An individual
+    /// synchronous parse still runs to completion. External commands receive
+    /// the same token through the verification pipeline.
     pub async fn review_with_cancellation(
         &self,
         options: ReviewOptions,
@@ -297,6 +297,19 @@ impl CodeForgeEngine {
         cancellation: Option<codeforge_protocol::CancellationToken>,
     ) -> Result<ReviewReport, CoreError> {
         self.require(PermissionLevel::Analyze)?;
+        let check_cancelled = || {
+            if cancellation
+                .as_ref()
+                .is_some_and(|token| token.is_cancelled())
+            {
+                return Err(std::io::Error::new(
+                    std::io::ErrorKind::Interrupted,
+                    "Review was cancelled",
+                ));
+            }
+            Ok(())
+        };
+        check_cancelled()?;
         let started = Instant::now();
         let selected_languages = if options.languages.is_empty() {
             self.workspace
@@ -312,7 +325,18 @@ impl CodeForgeEngine {
             .await?;
         let mut inputs = self.partition_cached_files(&files)?;
         let request = EngineRequest::new(&self.root, inputs.fresh);
-        let mut output = self.registry.analyze(&request).await;
+        let mut output = {
+            // Keep the entire file set and engine order. Built-in adapters
+            // yield between files. Dropping this future discards partial work
+            // before we update caches or dispatch any external command.
+            let mut analysis = std::pin::pin!(self.registry.analyze(&request));
+            std::future::poll_fn(|cx| {
+                check_cancelled()?;
+                analysis.as_mut().poll(cx).map(Ok::<_, std::io::Error>)
+            })
+            .await?
+        };
+        check_cancelled()?;
         // Keep only raw, per-file, built-in diagnostics. External results, merged
         // diagnostic producers and fixture visibility are request-specific.
         self.update_analysis_cache(&request.files, &inputs.hashes, &output.diagnostics);
@@ -1277,6 +1301,113 @@ mod tests {
                 .any(|engine| engine.metadata.id == "python-builtin")
         );
         assert!(!first.coverage.notes.is_empty());
+    }
+
+    #[tokio::test]
+    async fn cancelled_builtin_review_discards_partial_results_and_can_retry() {
+        let temp = tempfile::tempdir().expect("tempdir");
+        for name in ["a.py", "b.py"] {
+            fs::write(temp.path().join(name), "if value == None:\n    pass\n").expect("write");
+        }
+        let engine = CodeForgeEngine::open(temp.path()).expect("engine");
+        let token = codeforge_protocol::CancellationToken::new();
+        // The single-thread executor starts the review first. Its first
+        // yield precedes the first file. Cancel before the second.
+        let (result, ()) = tokio::join!(
+            biased;
+            engine.review_with_cancellation(ReviewOptions::default(), token.clone()),
+            async {
+                tokio::task::yield_now().await;
+                token.cancel();
+            }
+        );
+        assert!(matches!(result, Err(CoreError::Io(err))
+            if err.kind() == std::io::ErrorKind::Interrupted));
+        assert!(engine.analysis_cache.read().expect("cache").is_empty());
+        assert!(engine.diagnostics.read().expect("diagnostics").is_empty());
+
+        let retry = engine
+            .review_with_cancellation(
+                ReviewOptions::default(),
+                codeforge_protocol::CancellationToken::new(),
+            )
+            .await
+            .expect("retry");
+        let control = CodeForgeEngine::open(temp.path())
+            .expect("control")
+            .review(ReviewOptions::default())
+            .await
+            .expect("review");
+        assert_eq!(retry.coverage.submitted_files, 2);
+        assert!(!control.diagnostics.is_empty());
+        let keys = |r: &ReviewReport| {
+            r.diagnostics
+                .iter()
+                .map(Diagnostic::dedup_key)
+                .collect::<Vec<_>>()
+        };
+        assert_eq!(keys(&retry), keys(&control));
+    }
+
+    #[tokio::test]
+    async fn uncancelled_review_matches_batch_for_empty_cold_and_hot_inputs() {
+        // UUIDs and elapsed time vary per independent review. Resolve the
+        // cache references before comparing the rest of each report.
+        fn stable(mut report: ReviewReport) -> serde_json::Value {
+            report.duration_ms = 0;
+            for hit in &mut report.coverage.cache_hits {
+                for id in &mut hit.diagnostic_ids {
+                    let diagnostic = report
+                        .diagnostics
+                        .iter()
+                        .find(|d| d.id == *id)
+                        .expect("cached diagnostic");
+                    *id = diagnostic.dedup_key();
+                }
+            }
+            for diagnostic in &mut report.diagnostics {
+                diagnostic.id.clear();
+                for fix in &mut diagnostic.fixes {
+                    fix.id.clear();
+                }
+            }
+            serde_json::to_value(report).expect("report")
+        }
+
+        let temp = tempfile::tempdir().expect("tempdir");
+        for count in [0, 4] {
+            if count > 0 {
+                for (name, source) in [
+                    ("a.py", "if value == None:\n    pass\n"),
+                    ("b.js", "var n = 42;\n"),
+                    ("c.py", "if n == None:\n    pass\n"),
+                    ("d.rs", "fn main() {}\n"),
+                ] {
+                    fs::write(temp.path().join(name), source).expect("write");
+                }
+            }
+            let control = CodeForgeEngine::open(temp.path()).expect("control");
+            let engine = CodeForgeEngine::open(temp.path()).expect("engine");
+            for fresh in [count, 0] {
+                let expected = control
+                    .review(ReviewOptions::default())
+                    .await
+                    .expect("batch");
+                let actual = engine
+                    .review_with_cancellation(
+                        ReviewOptions::default(),
+                        codeforge_protocol::CancellationToken::new(),
+                    )
+                    .await
+                    .expect("review");
+                assert_eq!(actual.coverage.submitted_files, fresh);
+                assert_eq!(actual.coverage.cache_hits.len(), count - fresh);
+                if count > 0 {
+                    assert!(actual.engines_used.len() >= 2);
+                }
+                assert_eq!(stable(actual), stable(expected));
+            }
+        }
     }
 
     #[test]
