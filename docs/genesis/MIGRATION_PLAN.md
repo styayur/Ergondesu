@@ -1,6 +1,6 @@
 # 迁移计划（MIGRATION_PLAN）
 
-> 状态：G0 提案。**本轮不执行任何代码变更**；所有动作均需在对应阶段获得授权后进行。
+> 这是 G0 制定的分阶段方案。实际交付范围见[路线图](ROADMAP.md#阶段交付记录)。从旧版升级请使用[迁移说明](INTEGRATION.md)。
 > 审计基线：远端 `main` @ `9c04c556fea242d70f41719d7bcf816c181525c9`。
 > 相关：[MODULE_MAP.md](MODULE_MAP.md)、[DEPENDENCY_GRAPH.md](DEPENDENCY_GRAPH.md)、[ROADMAP.md](ROADMAP.md)。
 
@@ -39,7 +39,7 @@
 
 ## 4. 逐阶段迁移动作
 
-### M0（G0，本轮）— 零代码变更
+### M0（G0）— 零代码变更
 
 | 动作 | 产物 |
 |---|---|
@@ -86,10 +86,10 @@ M1 明确不做：不暴露 `change_apply`；不引入 LSP；不重写 `verifica
 | 步骤 | 动作 | 门禁 |
 |---|---|---|
 | M3-1 | `transform` 接入事务完整性（TX-01…TX-07）、并发检测（CM-01…CM-05）、工作区级锁 | 崩溃/并发测试 |
-| M3-2 | `change_preview` / `change_apply` 工具上线（需 Write 授权 + 证据） | 权限拒绝无副作用；越界拒绝 |
+| M3-2 | `change_preview` 预览需要 Prepare，`change_apply` 写入需要 Write 授权并留存证据 | 权限拒绝无副作用；越界拒绝 |
 | M3-3 | 规则安全性加固：移除/降级会产生错误改写的“safe”修复（现状 `GO-PERFORMANCE-001` 等） | 规则级安全语料测试（见 [RISKS.md](RISKS.md)） |
 | M3-4 | `impact_analyze` 上线 | 深度/节点上限与 `truncated` 测试 |
-| M3-5 | git 读写分离：L1 只读；写操作移入 L3 并要求 `Publish` | CE-08 测试 |
+| M3-5 | G0 拟对写操作统一要求 Publish。后续[按操作分级](adr/ADR-0019-git-write-path-policy-grading.md)，本地修改需 Write，推送需 Publish | CE-08 测试 |
 
 ### M4（G4）— 验证与证据重写
 
@@ -110,7 +110,7 @@ M1 明确不做：不暴露 `change_apply`；不引入 LSP；不重写 `verifica
 |---|---|---|
 | M5-1 | `fleet` 降级为批量编排：单仓库操作必须经 `agent` + `policy`，移除自带闸门与重复实现 | 行为等价 + 闸门唯一性断言 |
 | M5-2 | 死依赖清理（`core → plugin`、`core → scheduler`）：接入或删除，需授权 | 依赖图断言 |
-| M5-3 | `core::ai`、`protocol::TaskRecord`/`TaskStatus`、`protocol::EvidenceLevel`、`engines/*/engine.toml` 处置（需授权） | `core::ai`/`plugin`/`scheduler`/`engine.toml`/`TaskRecord` 已删（`e723372`/`737a99f`/`c79a3c5`/`a37666f`/`d591cb4`）；余 `EvidenceLevel` 待处置（阻塞 G4） |
+| M5-3 | `core::ai`、`protocol::TaskRecord`/`TaskStatus`、`protocol::EvidenceLevel`、`engines/*/engine.toml` 处置（需授权） | `core::ai`/`plugin`/`scheduler`/`engine.toml`/`TaskRecord` 曾删除（`e723372`/`737a99f`/`c79a3c5`/`a37666f`/`d591cb4`）；2.0.0 保留上述接口、文件和 `EvidenceLevel`，详见[模块映射](MODULE_MAP.md) |
 | M5-4 | JSON-RPC 适配器、Streamable HTTP（按需） | 能力集合对齐测试 |
 | M5-5 | 桌面端维护模式：只跟随 Core API，不新增能力 | 桌面端构建与既有功能回归 |
 

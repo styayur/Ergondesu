@@ -1,6 +1,8 @@
 # ADR-0024：`change_apply.require_verification` 的契约处置（保留为约束门，非控制）
 
-> 状态：已实施（本文件与 schema 描述同一提交）。**无线协议行为变化**：`require_verification` 的拒绝行为逐字不变，只在 `change_apply` 的 inputSchema 里补一条 `description`，把"约束而非控制"写明。无代码逻辑改动。
+> 省略 `require_verification`、传 `[]` 或传 `["syntax"]` 都会执行语法验证。数组中的每一项只能填 `"syntax"`，请求其他检查项将收到 `CF_VERIFY_UNAVAILABLE`。
+>
+> 状态：已实施（本文件与 schema 描述同一提交）。**通信协议行为未变**：`require_verification` 的拒绝行为逐字不变，只在 `change_apply` 的 inputSchema 里补一条 `description`，把"约束而非控制"写明。无代码逻辑改动。
 > 触发来源：[ADR-0021](ADR-0021-server-side-success-flow-acceptance.md) 决策 4 与替代方案 2 把 `require_verification` 的契约处置（实现 / 删除 / 记为空操作）**显式登记为余项**——"删除该参数或真正实现它都属于线协议契约变更，需要单独决策"。EXECUTION_STATE §7 第 ⑧ 项列为待决。本 ADR 就是那个单独决策。
 
 ## 背景
@@ -14,7 +16,7 @@
 ## 决策
 
 1. **保留 `require_verification` 作为约束门，不删除、不实现为控制**。它是本构建对"apply 只能做语法验证"这一事实的**诚实表达**：客户端请求一个无法提供的验证槽位时，得到的是显式拒绝（`CF_VERIFY_UNAVAILABLE`）而不是静默降级。
-2. **在 inputSchema 补 `description`，把"约束而非控制"写明**：只接受 `["syntax"]`，其他槽位被拒为 `CF_VERIFY_UNAVAILABLE` 而非静默降级；apply 始终执行语法验证，不能要求更多或更少。
+2. **在 inputSchema 补 `description`，把"约束而非控制"写明**：数组元素只接受 `"syntax"`，其他槽位被拒为 `CF_VERIFY_UNAVAILABLE` 而非静默降级；apply 始终执行语法验证，不能要求更多或更少。
 3. **不删除该参数的理由**：删除会让"请求无法提供的验证"从**显式拒绝**变成**静默忽略**——客户端请求 `["semantic"]` 会拿到一次只做了语法验证的 apply 却无从知晓，这正是"把缺失证据转为通过"的契约版本。保留拒绝门是**fail-closed**，与"不得把 unavailable 冒充成功"一致。
 4. **不实现为控制的理由**：实现它需要引擎暴露"要求/跳过某验证槽位"的入口，而 `apply_preview` 只有无条件语法验证；为一个本构建不存在的验证深度去扩引擎 API，属于为假想需求设计，且会改变 wire 行为。当前没有"语义验证"驱动，实现它只能是谎称。
 5. **这是描述性澄清，不是行为变更**：`require_verification` 的结构（array of string）、拒绝行为、必填性（非 required）均不变；只有 schema 的 `description` 文本新增。故**不构成 wire 协议破坏**，已发送该参数的客户端行为逐字不变。
@@ -34,7 +36,7 @@
 
 ## 实施
 
-- `crates/codeforge-mcp/src/registry.rs`：`change_apply` inputSchema 的 `require_verification` 属性补 `description`（约束而非控制、只接受 `["syntax"]`、其他槽位拒为 `CF_VERIFY_UNAVAILABLE`、apply 始终执行语法验证）。
+- `crates/codeforge-mcp/src/registry.rs`：`change_apply` inputSchema 的 `require_verification` 属性补 `description`（约束而非控制、数组元素只接受 `"syntax"`、其他槽位拒为 `CF_VERIFY_UNAVAILABLE`、apply 始终执行语法验证）。
 - 无代码逻辑改动、无行为变化；`scripts/verify_server_side_success_flow.py` 的既有断言（三种写法到达同一门禁）继续成立。
 - 文档：README ADR 索引新增本条；EXECUTION_STATE §7 第 ⑧ 项标记闭合；MIGRATION_NOTES §5 rc.5 必需条目登记"schema 描述澄清"（非破坏）。
 

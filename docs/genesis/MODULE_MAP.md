@@ -1,16 +1,16 @@
 # 模块映射（MODULE_MAP）
 
-> 状态：G0 提案。**本轮不执行任何代码变更**，仅给出保留/合并/拆分/废弃方案与依据。
+> G0 的模块调整提案。以下行数、依赖和代码位置指当时的基线。2.0.0 的实际结构见[架构说明](../ARCHITECTURE.md)。
 > 审计基线：远端 `main` @ `9c04c556fea242d70f41719d7bcf816c181525c9`。
 
-## 1. 现状 crate 清单（已验证）
+## 1. G0 基线的 crate 清单
 
 | Crate | 行数 | 内部依赖 | 消费者 | 判定 |
 |---|---|---|---|---|
-| `codeforge-protocol` | 2115 | 无 | 全部 | **保留并拆分** |
+| `codeforge-protocol` | 2115 | 无 | 除 scheduler 外的其他包 | **保留并拆分** |
 | `codeforge-core` | 2896 | 10 个 | fleet, cli, desktop | **拆分** |
 | `codeforge-engines` | 2166 | protocol | core, fleet | **拆分** |
-| `codeforge-fleet` | 4512 | core+4 | cli, desktop | **拆分** |
+| `codeforge-fleet` | 4512 | core、engines、git、protocol、transform、verification | cli, desktop | **拆分** |
 | `codeforge-cli` | 1846 | core, baseline, fleet, protocol | 终端 | **保留为适配器** |
 | `codeforge-baseline` | 1211 | protocol | cli, desktop | **保留（移入 L5）** |
 | `codeforge-transform` | 421 | protocol | core, fleet, desktop | **保留并加固** |
@@ -95,16 +95,18 @@
 
 目标：L1 `git` 只读；写操作移入 L3 并要求 Publish 权限 + 预演 + 证据。
 
-## 4. 废弃与接入决策（需用户确认）
+## 4. 早期移除记录与后续兼容选择
+
+2.0.0 保留以下六类接口或文件。表中删除记录反映当时的变更，不能用来判断现行接口是否可用。plugin 与 scheduler 已从 Core 的常规依赖移到开发依赖。读取插件清单不会自动执行程序。详见[公共 API 兼容说明](PUBLIC_API.md)。
 
 | 对象 | 现状证据 | 选项 |
 |---|---|---|
-| `codeforge-plugin` | 全仓 `.rs` 零引用（已验证）；`engines/*/engine.toml` 仅被其自身单元测试读取（`plugin/src/lib.rs:228-239`）；`permissions` 不作用于任何运行时；无加载、无执行、无沙箱 | ✅ **已删除**（`737a99f`，选 A 废弃）；`engines/*/engine.toml` 转为孤儿，留待 D-09 处置 |
-| `codeforge-scheduler` | 全仓 `.rs` 零引用（已验证）；其取消语义仅在启动前检查（`scheduler/src/lib.rs:240-241`），超时为 drop future（`:243-246`），无进程组 kill | ✅ **已删除**（`c79a3c5`）；取消/超时改由 `codeforge-protocol::CancellationToken` 承载（步骤 6 已贯穿四层） |
-| `core::ai` 模块 | `AiProvider` 仅 1 个实现 `DisabledAiProvider`（`core/src/ai.rs:37,58`），6 个 AI 类型除再导出外零外部引用，引擎从不调用 | ✅ **已删除**（`e723372`，与“不开发自有 LLM”一致；连带 `async-trait` 依赖） |
-| `protocol::TaskRecord` / `TaskStatus` | 全仓仅定义处命中，无任何构造/读取/序列化（scheduler 删除后长任务句柄无消费者） | ✅ **已删除**（`d591cb4`）；`EngineMetadata`/`PluginPermission` 保留（`project_inspect` 经适配器返回） |
-| `protocol::EvidenceLevel` | 仅 protocol 内部使用；且是“单一质量标签”的来源（`:889-903`） | **替换**为证据类别集合（见 EVIDENCE_MODEL） |
-| `engines/*/engine.toml` | 6 个目录仅含 manifest + README，无可执行物；运行时完全不生效；元数据已在 `codeforge-engines/src/tools.rs` 内实现 | ✅ **已删除**（`a37666f`，选删除；随插件系统一并清理，PLUGINS/SECURITY/README 失实表述已修正） |
+| `codeforge-plugin` | 全仓 `.rs` 零引用（已验证）；`engines/*/engine.toml` 仅被其自身单元测试读取（`plugin/src/lib.rs:228-239`）；`permissions` 不作用于任何运行时；无加载、无执行、无沙箱 | 曾删除（`737a99f`，选 A 废弃）；`engines/*/engine.toml` 转为孤儿，留待 D-09 处置 |
+| `codeforge-scheduler` | 全仓 `.rs` 零引用（已验证）；其取消语义仅在启动前检查（`scheduler/src/lib.rs:240-241`），超时为 drop future（`:243-246`），无进程组 kill | 曾删除（`c79a3c5`）；取消/超时改由 `codeforge-protocol::CancellationToken` 承载（步骤 6 已贯穿四层） |
+| `core::ai` 模块 | `AiProvider` 仅 1 个实现 `DisabledAiProvider`（`core/src/ai.rs:37,58`），6 个 AI 类型除再导出外零外部引用，引擎从不调用 | 曾删除（`e723372`，与“不开发自有 LLM”一致；连带 `async-trait` 依赖） |
+| `protocol::TaskRecord` / `TaskStatus` | 全仓仅定义处命中，无任何构造/读取/序列化（scheduler 删除后长任务句柄无消费者） | 曾删除（`d591cb4`）；`EngineMetadata`/`PluginPermission` 保留（`project_inspect` 经适配器返回） |
+| `protocol::EvidenceLevel` | 仅 protocol 内部使用；且是“单一质量标签”的来源（`:889-903`） | G0 拟用证据类别集合替换，2.0.0 仍保留该类型 |
+| `engines/*/engine.toml` | 6 个目录仅含 manifest + README，无可执行物；运行时完全不生效；元数据已在 `codeforge-engines/src/tools.rs` 内实现 | 曾删除（`a37666f`，选删除；随插件系统一并清理，PLUGINS/SECURITY/README 失实表述已修正） |
 
 ## 5. 建议的 crate 划分（逻辑模块 → 物理 crate）
 
@@ -118,8 +120,8 @@
 | `codeforge-workspace` | `workspace` + `git`（只读） | 保留现有 crate 名 |
 | `codeforge-intelligence` | `parser` + `semantic` + `graph` + `project` | 初期单 crate 多模块；G2 引入 LSP 后可拆出 `semantic` |
 | `codeforge-agent` | `agent`（Core API） | 新建 |
-| `codeforge-mcp` | `mcp` | 已建（`a3485b5`）；**手写 stdio JSON-RPC 适配器，无 `rmcp` 依赖**——D-02 决定 G1 先自实现最小适配器，`crates/codeforge-mcp/Cargo.toml` 与 `Cargo.lock` 中均无 `rmcp`。原表述「唯一依赖 `rmcp`」失实，已更正；`rmcp` 引入时机仍待决（D-01）。协议修订为 legacy-only @ `2024-11-05`，见 [ADR-0008](adr/ADR-0008-mcp-protocol-version-support.md) |
-| `codeforge-cli` | `cli` | 保留 crate 名与 v1.1.1 行为 |
+| `codeforge-mcp` | `mcp` | `a3485b5` 引入手写 stdio 适配器。2.0.0 包名为 `ergondesu-mcp`，支持两种握手方式。生产包不依赖测试探针所用的 `rmcp`，见 [ADR-0008](adr/ADR-0008-mcp-protocol-version-support.md) |
+| `codeforge-cli` | `cli` | G0 拟保留旧名。2.0.0 包名为 `ergondesu-cli`，源码仍有旧入口 |
 | `codeforge-execution` | `execution` + `transform` | 事务与进程执行同属执行层 |
 | `codeforge-verification` | `verification` + `policy` | 保留 crate 名；policy 可独立 crate |
 | `codeforge-evidence` | `evidence` + `baseline` + `benchmark` | 证据层 |

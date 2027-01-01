@@ -1,6 +1,6 @@
 # 验收标准（ACCEPTANCE_CRITERIA）
 
-> 状态：G0。**本文件区分“已达成 / 部分达成 / 未验证”，不得把未验证项记为通过。**
+> 这是 G0 设计验收记录。12 个工具指初始方案。后续实现和实际验收范围见[路线图](ROADMAP.md)与 [2.0.0 发行说明](../releases/v2.0.0.md)。
 > 审计基线：远端 `main` @ `9c04c556fea242d70f41719d7bcf816c181525c9`。
 
 ## 1. G0 验收（逐项对照）
@@ -11,7 +11,7 @@
 | 2 | 目标模块边界清晰 | [ARCHITECTURE.md](ARCHITECTURE.md) §3–§8（每模块职责/输入/输出/依赖/生命周期/错误）+ §2 单向分层 + [DEPENDENCY_GRAPH.md](DEPENDENCY_GRAPH.md) §4 允许/禁止依赖表 | **已达成** |
 | 3 | 新旧 crate 映射完整 | [MODULE_MAP.md](MODULE_MAP.md) §1（现状清单）、§2（目标模块→来源→处置）、§3（拆分依据）、§4（废弃/接入决策）、§5（物理 crate 建议） | **已达成** |
 | 4 | Agent API schema 可实现 | [AGENT_INTERFACE.md](AGENT_INTERFACE.md)：统一成功/错误信封、错误码命名空间、通用输入字段、12 个工具各自的用途/权限/输入/输出/错误/超时取消/证据/能力边界、工具→现有 CLI 映射、MCP 映射 | **已达成**（实现属 G1） |
-| 5 | MCP 技术路线有协议依据 | [PROTOCOL_DESIGN.md](PROTOCOL_DESIGN.md) §2（协议版本、基础协议、tools、stdio、扩展与废弃项，均标注为已验证协议事实）+ §3 分层证明 MCP 仅为适配器 + §6 决策点 | **已达成**（`rmcp` 引入需授权） |
+| 5 | MCP 技术路线有协议依据 | [PROTOCOL_DESIGN.md](PROTOCOL_DESIGN.md) §2（协议版本、基础协议、tools、stdio、扩展与废弃项，均标注为已验证协议事实）+ §3 分层证明 MCP 仅为适配器 + §7 决策点 | **已达成**（`rmcp` 引入需授权） |
 | 6 | 权限与安全模型可转化为测试 | [SECURITY_MODEL.md](SECURITY_MODEL.md) §12（PB/CE/CN/TX/CM/EV/SR/PI + 权限共 ≥50 条用例）、[VERIFICATION_MODEL.md](VERIFICATION_MODEL.md) §9（VR-01…VR-16）、[EVIDENCE_MODEL.md](EVIDENCE_MODEL.md) §9（EVT-01…EVT-14） | **已达成**（测试实现属 G1/G4） |
 | 7 | Genesis 路线图有明确交付门禁 | [ROADMAP.md](ROADMAP.md) G0–G5（目标/交付物/依赖/技术选择/测试策略/验收/风险/非目标）+ 阶段间门禁 + G1 真实 Agent 端到端验收 8 条 | **已达成** |
 | 8 | 无未解释的重大架构决策 | `adr/ADR-0001…0005`（产品边界、核心架构、Agent 接口、安全模型、证据模型），每条含背景/决策/理由/后果/替代方案/状态 | **已达成** |
@@ -74,7 +74,7 @@
 | 12 个工具在 AGENT_INTERFACE 与 ROADMAP/ACCEPTANCE 中一致 | 比对工具清单 | 一致（12 个工具名在 7 份文档中出现，无异名） |
 | 现状缺口引用可回溯 | 每条缺口均含 `crate/path:line` | 全部含定位；关键引用已逐条打开源码核对（workspace / transform / protocol / engines / core / fleet / cli / git / scheduler / plugin / baseline / benchmark / `Cargo.lock` / `release.yml`）；核对中修正 3 处行号区间（workspace `190-231`→`190-233`、`233-236`→`235-238`） |
 | 文档内部链接可解析 | 脚本遍历全部相对链接并检查目标存在 | 无断链 |
-| 审计基线一致 | 各文档头部基线 SHA | 全部 19 份文档（14 篇正文 + 5 篇 ADR）均为 `9c04c556fea242d70f41719d7bcf816c181525c9`；检查中发现 PROTOCOL_DESIGN 缺基线标注，已补；文档中未出现其他 40 位 SHA |
+| 审计基线一致 | 各文档头部基线 SHA | 全部 19 份文档（14 篇正文 + 5 篇 ADR）均为 `9c04c556fea242d70f41719d7bcf816c181525c9`；检查中发现 PROTOCOL_DESIGN 缺基线标注，已补；§2.2 另列本地工作树提交，以便区分构建证据 |
 | 与既有 `docs/` 不冲突 | 既有 `docs/EVIDENCE_MODEL.md`、`docs/VERIFICATION.md`、`docs/SECURITY.md` 描述现状实现，本目录为 G0 提案；差异在 [RISKS.md](RISKS.md) 记录 | 已记录，未修改既有文档 |
 | 未把“未验证”写成“已验证” | 检查各文档“未验证事项”小节 | 各文档均含该小节 |
 | 本轮未产生代码变更 | `git status --porcelain` | 仅 `?? docs/genesis/` |

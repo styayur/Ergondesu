@@ -1,13 +1,13 @@
 # 依赖图（DEPENDENCY_GRAPH）
 
-> 现状边集由 `cargo metadata --offline --no-deps` 与 `cargo tree --offline` 实证（2026-12-12，本机），非手工推导。
+> G0 基线的依赖关系由 `cargo metadata --offline --no-deps` 与 `cargo tree --offline` 实证（2026-12-12，本机），非手工推导。
 > 审计基线：远端 `main` @ `9c04c556fea242d70f41719d7bcf816c181525c9`（`crates/` 与基线一致）。
 
-## 1. 现状：真实依赖边（已验证）
+## 1. G0 基线的内部依赖
 
 ```text
                        ┌──────────────────────────┐
-                       │   codeforge-protocol     │  ← 唯一底层契约，无内部依赖
+                       │   codeforge-protocol     │  ← 共享契约，无内部依赖
                        └────────────▲─────────────┘
         ┌───────────┬───────────┬───┴────┬──────────┬───────────┬────────────┬──────────┐
         │           │           │        │          │           │            │          │
@@ -19,7 +19,7 @@
                                                           │
                               benchmark ──────────────────┘ (benchmark → protocol, verification)
 
-   scheduler（无内部依赖，孤立）
+   scheduler（无内部依赖，由 core 引用）
 
    core → benchmark, diagnostics, engines, git, plugin, protocol, scheduler, transform, verification, workspace
    fleet → core, engines, git, protocol, transform, verification
@@ -29,24 +29,26 @@
 
 | 事实 | 证据 |
 |---|---|
-| 无环（DAG），`protocol` 为唯一底层 | `cargo metadata` 边集；`cargo tree -p codeforge-core` 一致 |
-| `core` 依赖 10 个内部 crate，是枢纽 | `crates/codeforge-core/Cargo.toml:9-18` |
-| `fleet` 同时依赖 `core` 与其下层 crate，绕过 core 门面 | `crates/codeforge-fleet/Cargo.toml:9-14` |
-| `cli` 绕过 core 直接依赖 `baseline` | `crates/codeforge-cli/Cargo.toml:9-12` |
+| 无环（DAG），`protocol` 和 `scheduler` 均无内部依赖 | `cargo metadata` 边集；`cargo tree -p codeforge-core` 一致 |
+| `core` 依赖 10 个内部 crate，是枢纽 | `crates/codeforge-core/Cargo.toml:10-19` |
+| `fleet` 同时依赖 `core` 与其下层 crate，绕过 core 门面 | `crates/codeforge-fleet/Cargo.toml:10-15` |
+| `cli` 绕过 core 直接依赖 `baseline` | `crates/codeforge-cli/Cargo.toml:14-17` |
 | `desktop` 绕过 core 直接依赖 `transform` | `apps/desktop/src-tauri/Cargo.toml:17-21` |
 
-## 2. 死边与重复边（已验证）
+## 2. 基线中的未使用依赖与重复实现
+
+早期提交曾删除 plugin 和 scheduler。2.0.0 为兼容性恢复了两个包。[Core](../../crates/codeforge-core/Cargo.toml) 只将它们列为开发依赖，[SDK](../../crates/ergondesu-sdk/Cargo.toml) 仍依赖 plugin。下表所列历史提交不代表最终工作区清单。
 
 | 问题 | 证据 | 影响 |
 |---|---|---|
-| **死依赖**：`core → plugin` | ✅ 已处理：边随 `c2f8176` 摘除，`codeforge-plugin` crate 于 `737a99f` 删除 | 插件系统未接入运行时，却随 core→fleet→cli/desktop 传递编译 |
-| **死依赖**：`core → scheduler` | ✅ 已处理：边随 `c2f8176` 摘除，`codeforge-scheduler` crate 于 `c79a3c5` 删除 | 取消/超时/有界调度能力完全未被使用（改由 `codeforge-protocol::CancellationToken` 承载） |
+| **死依赖**：`core → plugin` | `c2f8176` 移除常规依赖，`737a99f` 一度删除该包 | 插件系统未接入运行时，却随 core→fleet→cli/desktop 传递编译 |
+| **死依赖**：`core → scheduler` | `c2f8176` 移除常规依赖，`c79a3c5` 一度删除该包 | 取消/超时/有界调度能力完全未被使用（改由 `codeforge-protocol::CancellationToken` 承载） |
 | **重复实现**：`fleet` 与 `core` 各写一套 git 分支同步 | `crates/codeforge-fleet/src/runner.rs:1387` vs `crates/codeforge-core/src/lib.rs:1312` | 两处均绕过 `codeforge-git`；行为可能漂移 |
 | **重复实现**：诊断→变换转换 | `fleet/src/runner.rs:1137` vs `core/src/lib.rs:369-378,471-491` | 同上 |
 | **重复实现**：sandbox→preview→apply→verify 流程 | `fleet/src/runner.rs:1076` vs `core/src/lib.rs:493-505` | 策略闸门只在 fleet 生效，core 路径无同等门禁 |
 | **旁路抽象**：`fleet` 直接使用 `TransactionManager`、`VerificationPipeline`、`CommandSpec` | `fleet/src/runner.rs:635,829,868,1081`、`doctor.rs:5`、`pr.rs:1`、`tools.rs:9` | core 的编排契约未被复用，跨仓库与单仓库行为可能不一致 |
 
-## 3. 现状问题总结
+## 3. G0 基线问题
 
 1. **枢纽过载**：`core`（2896 行，单文件 1426 行）同时承担门面、外部进程编排、两套 JSON 解析器、9 语言验证计划启发式、基准命令探测、语法校验、git 分支同步。
 2. **契约层无版本控制**：`protocol` 中 `Patch`、`TransactionRecord`、`EvidenceBundle`、`FleetRunSummary` 无版本字段；兼容完全依赖 `serde(default)` 与未知字段容忍。
@@ -57,14 +59,14 @@
 
 ## 4. 目标依赖图（G0 提案）
 
-分层强制单向：`L0 → L1 → L2 → L3 → L4 → L5`，同层允许横向依赖但不得反向。
+层号从基础层 L0 到证据层 L5。下表左栏为使用方，中栏为该模块可直接依赖的模块。层号顺序不表示每一层都必须引用相邻层。
 
 ```text
 L5 Evidence      evidence ──────────────┐
                  (baseline, benchmark)  │
 L4 Verification  verification, policy ──┤
 L3 Execution     execution, transform ──┤
-L2 Agent Iface   agent (Core API)       │  ← mcp / cli / jsonrpc 为平级适配器，仅依赖 agent
+L2 Agent Iface   agent (Core API)       │  ← mcp / cli / jsonrpc 为平级适配器，依赖 agent 和 L0
                  mcp | cli | jsonrpc    │
 L1 Intelligence  project, parser, semantic, graph, workspace, git
 L0 Foundation    foundation, protocol, observability
