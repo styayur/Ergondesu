@@ -248,3 +248,49 @@ fn ambiguous_apply_selector_is_refused() {
     assert!(!output.status.success());
     assert!(String::from_utf8_lossy(&output.stderr).contains("ambiguous fix selector"));
 }
+
+#[test]
+fn undo_hint_uses_the_invoked_binary_from_the_workspace_root() {
+    for (binary, name) in [
+        (env!("CARGO_BIN_EXE_ergondesu"), "ergondesu"),
+        (env!("CARGO_BIN_EXE_codeforge"), "codeforge"),
+    ] {
+        let workspace = tempfile::tempdir().unwrap();
+        let root = workspace.path().join("project with spaces");
+        fs::create_dir(&root).unwrap();
+        let file = root.join("example.rs");
+        let original = "fn empty(v: &[i32]) -> bool { v.len() == 0 }\n";
+        fs::write(&file, original).unwrap();
+        let run = |args: &[&str]| {
+            let output = Command::new(binary)
+                .current_dir(&root)
+                .env("ERGONDESU_ALLOW_WRITE", "1")
+                .env("ERGONDESU_GRANT_WORKSPACES", &root)
+                .args(args)
+                .output()
+                .unwrap();
+            assert!(output.status.success(), "{output:?}");
+            stdout(&output)
+        };
+        let text = run(&[
+            "apply",
+            ".",
+            "--rule",
+            "RS-PERFORMANCE-001",
+            "--allow-unsafe",
+            "--apply",
+        ]);
+        let prefix = format!("undo with: {name} ");
+        let (_, command) = text.split_once(&prefix).expect("matching CLI name");
+        let args: Vec<_> = command
+            .trim()
+            .strip_suffix(')')
+            .unwrap()
+            .split_whitespace()
+            .collect();
+        assert_eq!(&args[..3], &["undo", ".", "--transaction"]);
+        assert_ne!(fs::read_to_string(&file).unwrap(), original);
+        run(&args);
+        assert_eq!(fs::read_to_string(&file).unwrap(), original);
+    }
+}

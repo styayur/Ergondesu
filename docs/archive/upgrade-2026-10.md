@@ -1,5 +1,7 @@
 # Lightweight upgrade audit and plan
 
+> Historical plan from October 2026. The CodeForge Regression Gate mentioned below has since retired. For current checks see [Development](../DEVELOPMENT.md).
+
 Baseline: origin/main, Rust 1.98.1, Windows, 2026-10-12. Existing architecture
 already has Tree-sitter grammars, Git, workspace ignore handling, Baseline,
 SARIF import/export, isolated transactions, rollback, verification subprocesses,
@@ -45,8 +47,8 @@ summary. This startup workload is a regression guard, not an optimization claim.
 
 ## Phase 2 and 3 boundaries
 
-Source context/impact extraction is opt-in and bounded; see source-context.md.
-The external adapter and SARIF path evidence are opt-in; see external-analysis.md.
+Source context/impact extraction is opt-in and bounded; see [Source context](../source-context.md).
+The external adapter and SARIF path evidence are opt-in; see [External analysis](../external-analysis.md).
 Neither is registered on the default scan or Fleet hot path. A subprocess pipe
 deadline regression test covers descendants retaining inherited output handles.
 External evidence has no automatic fix authority. No new Rust dependencies.

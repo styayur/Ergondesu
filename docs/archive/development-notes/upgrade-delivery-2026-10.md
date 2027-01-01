@@ -34,7 +34,7 @@ LCE：Windows release、固定 seed、100 万记录；每组 3 次预热、40 �
 LCE Cargo.lock 共 492 个包，其中外部包 475 个，数量不变。
 
 CodeForge：默认 `scan fixtures/python --json`，3 次预热、30 个样本。原始基线平均/P95 为 3239.81/4373.10 ms；相邻复测基线为 2745.89/3530.67 ms；功能阶段为 2699.55/3208.55 ms。路径工具发现和本机负载影响较大，不归因为架构带来的加速。输出摘要一致。
-实际 CLI 从 15,139,328 B 到 15,563,264 B，增加 423,936 B（2.80%）。六轮交替测量未复现显著工作集回归；完整读数见 benchmarks/UPGRADE.md。Cargo.lock 共 516 个包，其中外部包 501 个，未增加 Rust 依赖。前端 source-map-js 从 1.2.1 修补至 1.2.2，无新增包。
+实际 CLI 从 15,139,328 B 到 15,563,264 B，增加 423,936 B（2.80%）。六轮交替测量未复现显著工作集回归；完整读数见[已归档的升级测量](../benchmark-history/upgrade-measurements.md)（原 benchmarks/UPGRADE.md）。Cargo.lock 共 516 个包，其中外部包 501 个，未增加 Rust 依赖。前端 source-map-js 从 1.2.1 修补至 1.2.2，无新增包。
 
 ## 验证与边界
 

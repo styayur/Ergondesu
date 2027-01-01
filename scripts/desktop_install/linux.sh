@@ -157,7 +157,9 @@ package_binary() { dpkg -L "$1" | grep -E '^/usr/bin/' | head -n1; }
 [[ "$from_tag" != "$to_tag" ]] || { echo "upgrade requires distinct tags" >&2; exit 1; }
 download "$from_tag"
 if [[ ${4:-} == --readback ]]; then
-  [[ $# == 5 && $to_tag == "$RELEASE_TAG" && $to_tag == v2.0.0 ]] || exit 1
+  [[ $# == 5 && $to_tag == "$RELEASE_TAG" &&
+     ( ( $from_tag == v2.0.0-rc.5 && $to_tag == v2.0.0 ) ||
+       ( $from_tag == v2.0.0 && $to_tag == v2.0.1 ) ) ]] || exit 1
   # The release job already normalized the DEB. Never repack the read-back.
   env -u GH_TOKEN python3 "$repo/scripts/verify_release_native.py" "$5"
   mkdir "$work/$to_tag"

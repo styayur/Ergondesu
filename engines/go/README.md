@@ -1,3 +1,3 @@
 # Go engine
 
-Bundled Tree-sitter analysis plus gofmt, go vet, Staticcheck, tests, benchmarks, and pprof workflows.
+Built-in review uses Tree-sitter. Optional tools include gofmt and Staticcheck. [Verification](../../docs/VERIFICATION.md) can use the local Go toolchain to build and test a project.

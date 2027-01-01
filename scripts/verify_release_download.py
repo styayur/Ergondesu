@@ -77,6 +77,8 @@ def check_remote(source: dict[str, str], inventory: dict, stage: str) -> int:
             "unexpected publication state")
     if tag == "v2.0.0":
         require(release["name"] == "Ergondesu v2.0.0 — Genesis", "wrong Genesis release name")
+    if tag == "v2.0.1":
+        require(release["name"] == "Ergondesu v2.0.1", "wrong patch release name")
     if stage == "public" and "-" not in tag:
         require(api("releases/latest")["id"] == release["id"], "stable release is not Latest")
     require(len(release["assets"]) == len(inventory) and

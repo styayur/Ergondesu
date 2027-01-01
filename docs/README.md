@@ -1,8 +1,11 @@
 # Documentation
 
 Start with the [project README](../README.md) for installation and a first scan.
-v1.1.1 is the current stable release; Experimental capabilities are labeled
-explicitly and remain opt-in.
+[Genesis v2.0.0](releases/v2.0.0.md) continues CodeForge Engine.
+See [v2.0.1](releases/v2.0.1.md) for the corrected CLI undo command.
+Use `ergondesu` with the published CLI archive. Source builds also include `codeforge`.
+See the [Genesis migration guide (中文)](genesis/INTEGRATION.md) for existing
+configuration, history, MCP clients and host permissions.
 
 | Question | Guide |
 |---|---|
@@ -14,8 +17,8 @@ explicitly and remain opt-in.
 | How do I inspect context or external paths? | [Source context](source-context.md), [SARIF](SARIF.md), [external analysis](external-analysis.md) |
 | What are the trust boundaries? | [Security](SECURITY.md), [adapters](PLUGINS.md) |
 | How do I reproduce measurements? | [Benchmarking](benchmarking.md) |
-| How do I contribute or prepare a release? | [Development](DEVELOPMENT.md), [release preparation](RELEASE_PREPARATION.md), [roadmap](ROADMAP.md) |
+| How do I contribute or prepare a release? | [Development](DEVELOPMENT.md), [release workflow](../.github/workflows/release.yml), [roadmap](ROADMAP.md) |
 
 The [protocol reference](protocol.md) documents contracts and [doctor](doctor.md)
 explains local tool inspection. Historical reports and earlier documentation
-are retained in the [archive](archive/README.md), not used as current promises.
+are retained in the [archive](archive/README.md). The [v1.1.1 release record](RELEASE_PREPARATION.md) covers the older CodeForge Engine packages.

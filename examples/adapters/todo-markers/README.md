@@ -1,6 +1,6 @@
 # Standalone diagnostics adapter v1
 
-This Rust 1.90 example has its own workspace and lockfile. It uses stdio and the standard library. See the [v1 schema](../../../crates/codeforge-protocol/adapter-v1.schema.json) and [host API](../../../docs/genesis/PUBLIC_API.md). In a Linux shell with the candidate CLI on PATH, run from this directory.
+This Rust 1.90 example has its own workspace and lockfile. It uses stdio and the standard library. See the [v1 schema](../../../crates/codeforge-protocol/adapter-v1.schema.json) and [host API](../../../docs/genesis/PUBLIC_API.md). In a Linux shell with the v2 CLI on PATH, run from this directory.
 
 ```sh
 cargo build --locked --offline
@@ -8,11 +8,11 @@ plugin="$(pwd)/target/debug/todo-markers"
 sample="$(mktemp -d)"
 catalog="$(mktemp -d)"
 printf '// TODO replace fixture\n' > "$sample/example.rs"
-codeforge adapter register --catalog "$catalog" --workspace "$sample" --manifest "$PWD/adapter.json"
-codeforge adapter discover --catalog "$catalog"
-codeforge adapter describe --catalog "$catalog" todo-markers
-codeforge adapter probe --catalog "$catalog" todo-markers --grant-executable "$plugin"
-codeforge adapter diagnose --catalog "$catalog" todo-markers --grant-executable "$plugin" \
+ergondesu adapter register --catalog "$catalog" --workspace "$sample" --manifest "$PWD/adapter.json"
+ergondesu adapter discover --catalog "$catalog"
+ergondesu adapter describe --catalog "$catalog" todo-markers
+ergondesu adapter probe --catalog "$catalog" todo-markers --grant-executable "$plugin"
+ergondesu adapter diagnose --catalog "$catalog" todo-markers --grant-executable "$plugin" \
   --workspace "$sample" --grant-source-workspace "$sample" --file example.rs
 ```
 

@@ -1,6 +1,6 @@
 # PR Mode
 
-PR creation is explicit opt-in through `--open-pr`. Default fleet
+On Fleet format and refactor runs, `--open-pr` requests application and publication. It requires the relevant [host grants](SECURITY.md), including Publish. Default fleet
 transformation commands only create a preview and evidence bundle.
 
 PR mode enforces:
@@ -12,8 +12,7 @@ PR mode enforces:
 - verification and diff-budget checks before commit;
 - optional GitHub integration through the local `gh` CLI.
 
-If `gh` is unavailable, the transformation is not treated as failed. CodeForge
-reports `PR creation unavailable` and keeps the branch, transaction, and report.
+When `gh` is missing, publication returns `Unavailable` before staging or pushing. Local changes, the branch and the report may already exist. A failure during `gh pr create` can leave a pushed branch. Check the PR outcome separately from the transformation result.
 
 PR titles default to:
 
@@ -27,5 +26,4 @@ or:
 refactor: verified structural cleanup
 ```
 
-The body contains the summary, CodeForge version, transformation classes, files
-changed, verification, benchmark status, risk, and report path.
+The generated body lists the report path, transformation classes and verification categories. Check that the report path is suitable for publication. Add useful context and any relevant benchmark or risk details separately.

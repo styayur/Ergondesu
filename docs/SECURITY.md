@@ -3,7 +3,7 @@
 ## Local defaults
 
 Built-in analysis needs no account, hosted model, telemetry or source upload.
-CodeForge does not install optional analyzers. Context and impact commands read
+Ergondesu does not install optional analyzers. Context and impact commands read
 source and Git state without applying changes or starting analyzer/model tools.
 Other workflows may execute local version probes during tool discovery.
 
@@ -12,15 +12,29 @@ tests and analyzers may download dependencies or contact services. Fleet
 `--open-pr` explicitly uses Git and the locally installed `gh` client to publish.
 Use trusted local tools and already-resolved dependencies for offline operation.
 
+## Host grants
+
+Keep grants in the trusted host session or a host policy file outside the
+project. Repository policy can narrow access. It cannot grant access.
+Use `ERGONDESU_GRANT_WORKSPACES` to specify the trusted absolute roots and
+`ERGONDESU_ALLOW_PROGRAMS` to name the executables you reviewed. Separate
+entries with commas. Do not omit either list. The legacy session defaults
+can authorize a broader scope, including every program for Execute.
+
+Enable only the levels you need for those roots using
+`ERGONDESU_ALLOW_WRITE`, `ERGONDESU_ALLOW_EXECUTE` or
+`ERGONDESU_ALLOW_PUBLISH` with the value `1`. Keep grants scoped to the
+session. Do not mix `ERGONDESU_` and legacy `CODEFORGE_` grant variables.
+For MCP, restart after changing grants and request a fresh plan.
+See [Genesis migration (中文)](genesis/INTEGRATION.md).
+
 ## External process boundary
 
 The runner builds executable/argument arrays without implicit shell interpolation,
-limits captured output and enforces deadlines. It inherits the parent environment
-with configured overrides; credentials present there can be visible to a child.
+limits captured output and enforces deadlines. It clears the inherited environment and passes an allowlist plus explicitly supplied entries. A child can still read resources available to your account.
 An explicitly configured shell remains a shell supplied by the user.
 
-Timeout handling kills the direct child and bounds output collection, but does
-not guarantee termination of all descendants. There is no OS-enforced filesystem,
+On timeout the runner cleans up the process group or Windows job and limits output collection. Processes outside that group or job may survive. There is no OS-enforced filesystem,
 network, memory or credential sandbox. Temporary optimization copies isolate
 managed source edits; they do not contain arbitrary tool side effects.
 

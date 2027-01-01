@@ -1,12 +1,12 @@
 # Reviewed Baseline
 
-CodeForge does not treat zero findings as the goal. A reviewed baseline lets CI
+Ergondesu does not treat zero findings as the goal. A reviewed baseline lets CI
 separate known debt from new regressions while keeping every accepted finding
 visible.
 
 ## File
 
-The default baseline is `.codeforge/baseline.json`:
+The default baseline is `.codeforge/baseline.json`. This abbreviated example shows an older entry. Its rule version is stale under v2, and its fingerprints are placeholders.
 
 ```json
 {
@@ -44,7 +44,7 @@ Fingerprints use layered identity:
    reliable file renames.
 3. `CONTEXT_RELOCATED`: rule, normalized message, and nearby context hash.
 
-If more than one baseline entry can match, CodeForge returns
+If more than one baseline entry can match, Ergondesu returns
 `AMBIGUOUS_BASELINE_MATCH` and refuses to auto-suppress.
 
 ## Lifecycle
@@ -57,18 +57,18 @@ If more than one baseline entry can match, CodeForge returns
 ## Commands
 
 ```bash
-codeforge baseline show --file .codeforge/baseline.json
-codeforge baseline review --path ./repo --file .codeforge/baseline.json
-codeforge baseline review --path ./repo --file .codeforge/baseline.json --include-fixtures
-codeforge baseline accept --path ./repo --file .codeforge/baseline.json --finding <fingerprint> --reason "..."
-codeforge baseline false-positive --path ./repo --file .codeforge/baseline.json --finding <fingerprint> --reason "..."
-codeforge baseline unreview --path ./repo --file .codeforge/baseline.json --finding <fingerprint>
-codeforge baseline prune --path ./repo --file .codeforge/baseline.json
-codeforge baseline prune --path ./repo --file .codeforge/baseline.json --complete-scan --apply
-codeforge baseline migrate --from legacy.json --to .codeforge/baseline.json
+ergondesu baseline show --file .codeforge/baseline.json
+ergondesu baseline review --path . --file .codeforge/baseline.json
+ergondesu baseline review --path . --file .codeforge/baseline.json --include-fixtures
+ergondesu baseline accept --path . --file .codeforge/baseline.json --finding "$fingerprint" --reason "..."
+ergondesu baseline false-positive --path . --file .codeforge/baseline.json --finding "$fingerprint" --reason "..."
+ergondesu baseline unreview --path . --file .codeforge/baseline.json --finding "$fingerprint" --reason "Needs another review"
+ergondesu baseline prune --path . --file .codeforge/baseline.json
+ergondesu baseline prune --path . --file .codeforge/baseline.json --complete-scan --apply
+ergondesu baseline migrate --from legacy.json --to .codeforge/baseline.json
 ```
 
-Baseline writes are explicit. Audit, review, and CI are read-only with respect
+Run these examples from the project root. Set the shell variable `fingerprint` to the reviewed value first. Choose one action and supply a specific reason. The CLI requires `--reason` even for `unreview`, which clears the stored reason. Write operations need [host permission](SECURITY.md) and a JSON target inside the authorized workspace. Baseline writes are explicit. Audit, review, and CI are read-only with respect
 to the baseline.
 
 `prune` re-evaluates current diagnostics and is a dry run unless `--apply` is

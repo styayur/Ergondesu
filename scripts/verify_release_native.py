@@ -6,6 +6,7 @@ import argparse
 import json
 import os
 from pathlib import Path
+import re
 import subprocess
 import sys
 import tempfile
@@ -35,6 +36,23 @@ def verify_mcp(path: Path, version: str) -> dict:
     return {"identity": identity, "tools": sorted(names)}
 
 
+def verify_undo_hint(binary: Path, root: Path) -> None:
+    root.mkdir()
+    path = root / "example.rs"
+    original = b"fn empty(v: &[i32]) -> bool { v.len() == 0 }\n"
+    path.write_bytes(original)
+    env = dict(os.environ, ERGONDESU_ALLOW_WRITE="1", ERGONDESU_GRANT_WORKSPACES=str(root))
+    text = subprocess.check_output(
+        [binary, "apply", ".", "--rule", "RS-PERFORMANCE-001", "--allow-unsafe", "--apply"],
+        cwd=root, env=env, encoding="utf-8", timeout=60)
+    hint = re.search(r"Transaction: ([a-f0-9-]{36}) \(from the workspace root, "
+                     r"undo with: ergondesu undo \. --transaction \1\)$", text)
+    require(hint and path.read_bytes() != original, "missing or unusable CLI undo hint")
+    subprocess.run([binary, "undo", ".", "--transaction", hint[1]], check=True,
+                   cwd=root, env=env, timeout=60)
+    require(path.read_bytes() == original, "undo did not restore the fixture")
+
+
 def smoke(directory: Path, tag: str) -> dict:
     windows = sys.platform == "win32"
     target = "x86_64-pc-windows-msvc" if windows else "x86_64-unknown-linux-gnu"
@@ -59,6 +77,9 @@ def smoke(directory: Path, tag: str) -> dict:
                 require(version == f"ergondesu {tag[1:]}", "unexpected CLI version")
                 json.loads(subprocess.check_output([binary, "scan", "fixtures", "--json"], timeout=120))
                 result[kind]["version"] = version
+                if tag == "v2.0.1":
+                    verify_undo_hint(binary, Path(temporary) / "project with spaces")
+                    result[kind]["undo_hint_restored_file"] = True
             else:
                 result[kind].update(verify_mcp(binary, tag[1:]))
     return result

@@ -24,11 +24,11 @@ evidence; this table is not a universal safe-fix matrix.
 ## Optional tool status
 
 ```bash
-codeforge doctor .
-codeforge review . --language rust --engine clippy --external
+ergondesu doctor .
+ergondesu review . --language rust --engine clippy --external
 ```
 
-The second command requires an installed tool and a suitable project. Tool
+The second command requires a Cargo project, Clippy and [host permission](SECURITY.md) to execute Cargo. The engine filter limits displayed diagnostics, not which processes may run. Tool
 discovery can run local version probes; missing executables are reported and do
 not prevent built-in analysis. Discovery metadata is not proof that every tool
 has a complete transformation or formal-verification integration. In particular,

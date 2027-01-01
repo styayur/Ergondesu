@@ -1,9 +1,9 @@
 # Toolchain Doctor
 
 ```bash
-codeforge doctor
-codeforge fleet doctor --config fleet.toml
-codeforge doctor --json
+ergondesu doctor
+ergondesu fleet doctor --config fleet.toml
+ergondesu doctor --json
 ```
 
 The doctor reports:
@@ -15,8 +15,7 @@ The doctor reports:
 - local version when available
 - install hint
 
-CodeForge never installs tools, modifies `PATH`, runs package managers, or
-requires administrator access during `doctor`. Missing tools such as Dart,
+`doctor` does not install tools, modify `PATH` or require administrator access. It can run version probes and check PSScriptAnalyzer through PowerShell. Review local executables before running it. Missing tools such as Dart,
 Flutter, or PSScriptAnalyzer are reported as tool gaps instead of source
 findings.
 

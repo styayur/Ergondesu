@@ -935,9 +935,9 @@ async fn apply(args: ApplyArgs, cancellation: CancellationToken) -> Result<()> {
         );
         print_patch(&patch);
         display_line!(
-            "Transaction: {} (undo with: codeforge undo {} --transaction {})",
+            "Transaction: {} (from the workspace root, undo with: {} undo . --transaction {})",
             transaction.id,
-            engine.root().display(),
+            env!("CARGO_BIN_NAME"),
             transaction.id
         );
     }

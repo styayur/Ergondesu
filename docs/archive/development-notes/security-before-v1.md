@@ -1,4 +1,4 @@
-> Historical snapshot. Claims and versions on this page are not current guidance.
+> Historical snapshot. Consult the [current security guide](../../SECURITY.md) before sharing reports or running adapters. Redaction can miss secrets, and local adapters run with host permissions.
 
 # Security
 
