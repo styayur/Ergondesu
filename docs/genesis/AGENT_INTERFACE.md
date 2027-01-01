@@ -173,15 +173,15 @@
 ### 4.7 `diagnostics_run`
 
 - **用途**：运行内置规则与（可选）外部分析器。
-- **权限**：仅内置规则 → `Analyze`；启用外部工具 → 入口先过 `Execute` 等级闸门（`CF_POLICY_DENIED`），实际 spawn 的 ruff/clippy 以 `Analyze` 绑主机程序允许列表（`CF_POLICY_COMMAND_DENIED`）
+- **权限**：内置分析使用 `Analyze`。设置 `include_external: true` 后，入口先检查 `Execute`。启用 Ruff 或 Clippy 时，核心还会检查 `Analyze` 对程序的限制，启动前再按 `Execute` 核对程序和仓库策略。
 - **输入**：`{ root, engines?: ["builtin", "ruff", "clippy", …], include_external?, languages?, paths?, max_findings? }`
 - **输出**：`{ findings: [{rule_id, severity, confidence, category, path, range, message, explanation, fix?: {available, safe_flag, requires_approval}, engine, provenance}], engines_used, coverage, partial, truncated }`
-- **错误**：`CF_ANALYSIS_UNAVAILABLE`、`CF_POLICY_DENIED`、`CF_POLICY_COMMAND_DENIED`、`CF_VERIFY_TIMEOUT`
-- **超时/取消**：默认 300s；外部工具按工具上限；必须清理进程树。
-- **证据**：2.0.0 返回 `diagnostics` 摘要。外部分析默认关闭。启用时检查 `coverage.external_runs` 和 `partial`，不要只看是否有诊断。
+- **拒绝与失败**：入口缺少执行授权时返回 `CF_POLICY_DENIED`。具体程序被拒绝时，工具调用仍可能成功。检查 `coverage.external_runs` 中的 `reason`（例如 `denied`）和 `partial`。
+- **超时与取消**：每批 Ruff 最长 120 秒，Clippy 最长 300 秒。它们是单次外部执行的上限。内置分析的取消限制见[安全模型](SECURITY_MODEL.md#6-取消)。
+- **证据**：2.0.0 返回 `diagnostics` 摘要。外部分析默认关闭。`engines` 与 `paths` 在分析后筛选诊断结果，不限制程序执行或读取范围。
 - **能力边界**：
-  - 内置规则为启发式；Dart/PowerShell 仅原文子串扫描（`crates/codeforge-engines/src/builtin.rs:375-467`）。
-  - G0 审计时每文件上限 250 条且现状无截断标记（`builtin.rs:67`）→ 必须补 `truncated`。
+  - 内置规则为启发式；Dart 和 PowerShell 使用 Tree-sitter 解析，其语言专用检查仍依赖文本匹配。
+  - 对于代码文件，内置分析最多保留前 250 条发现。`truncated` 表示筛选后的诊断超过 `max_findings`，不反映上述单文件上限。
   - G0 反例：当时 `GO-PERFORMANCE-001` 会整段替换父节点并标 `safe: true`（`builtin.rs:880-901`），`strings.Index(s, sub) >= 0x10` 会被误改写。**Agent 不得依据 `safe` 自动应用**。
   - G0 基线的规则 ID 与 `docs/rule-ids.md` 不一致（20+ 未登记）→ `rule_id` 稳定性未验证。
 

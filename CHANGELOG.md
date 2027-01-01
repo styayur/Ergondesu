@@ -1,5 +1,12 @@
 # Changelog
 
+## v2.0.1
+
+- Show a usable undo command after CLI edits. Run it from the workspace root, including when the path contains spaces. See the [undo and upgrade instructions](docs/releases/v2.0.1.md).
+- Check for cancellation between files during built-in CLI reviews and MCP diagnostics. An interrupted scan discards its partial findings. A single file can still take time to parse.
+- Correct examples for host permissions, verification, reports and adapters.
+- Update the GTK dependency `field-offset` from 0.3.6 to 0.3.8 and the desktop development dependency `minimatch` from 11.0.12 to 11.0.30.
+
 ## v2.0.0 — Genesis
 
 - Introduce Ergondesu CLI, MCP and SDK names with transitional binaries and host grants.

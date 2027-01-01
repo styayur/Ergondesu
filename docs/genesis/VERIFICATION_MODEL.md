@@ -1,8 +1,14 @@
-# 验证模型（VERIFICATION_MODEL）
+# 验证模型
 
-2.0 的工作项绑定、隔离副本与重试见 [迁移指南](INTEGRATION.md)。旧会话与进程内接口保留原调用约定。验证分类各自独立。取消回执使用 cancelled，兼容接口仍可用 failed 和原因 cancelled 表达。下文缺口描述对应 G0 时点。
+本文保留 G0 的验证目标和源码审计结果。标注“基线”的缺口及行号均对应下方提交。使用 2.0.0 时请按[迁移指南](INTEGRATION.md#跨调用工作项)区分两种执行方式。
 
-> 状态：G0 设计提案。**所有“现状缺口”均为已验证的源码事实**，修复属 G1/G4 范围，本轮不改代码。
+| MCP 调用 | 计划、权限和运行位置 |
+|---|---|
+| 使用工作项 | 保存 `operation_id` 和本次会话签发的 `plan_hash`，执行时使用相同的 `full`。主机需授予 Execute、相应程序权限及写回执所需的 Write。命令在临时副本运行，仍可能影响外部目录和网络。 |
+| 不使用工作项 | 兼容调用仍需 Execute。可传入 `plan_hash` 检查计划是否变化。命令直接在工作区运行，不享有副本隔离。 |
+
+`verification_plan` 的 `checks` 列出命令，`slots` 列出八个检查项及选择理由。计划不证明程序已执行。判断结果时应分别核对所需类别、执行状态、原因和输出完整性。
+
 > 审计基线：远端 `main` @ `9c04c556fea242d70f41719d7bcf816c181525c9`。
 > 相关：[SECURITY_MODEL.md](SECURITY_MODEL.md)、[EVIDENCE_MODEL.md](EVIDENCE_MODEL.md)、[AGENT_INTERFACE.md](AGENT_INTERFACE.md)。
 
@@ -37,7 +43,7 @@
 
 | 编号 | 规则 |
 |---|---|
-| VC-01 | 任何输出不得把多类别证据压缩为单一等级、分数或 `bool`（现状 `evidence_level()` 违反此条） |
+| VC-01 | 任何输出不得把多类别证据压缩为单一等级、分数或 `bool`（G0 的 `evidence_level()` 违反此条） |
 | VC-02 | 类别集合必须以**集合**形式返回，且每项附带产生它的证据引用；不得排序后取“最高” |
 | VC-03 | `BenchmarkEvidence` 与正确性类别（Compiler/Test/Differential/Equivalence）**不可互相替代或排序** |
 | VC-04 | `Heuristic` 与 `StaticAnalysis` 结果必须标注为启发式/静态，不得表述为语义事实 |
@@ -54,7 +60,7 @@
 | `applies_to` | 触发条件：语言、构建系统、文件模式、项目模型特征 |
 | `command` | 参数数组模板（禁止 shell）；模板变量来源必须可审计 |
 | `cwd_policy` | 必须在工作区内；默认工作区根 |
-| `env_policy` | 允许列表；默认清空（现状继承父进程全部环境） |
+| `env_policy` | 允许列表；默认清空（G0 继承父进程全部环境） |
 | `timeout_default` / `timeout_max` | 必填；调用方可收紧不可放宽超过 `timeout_max` |
 | `output_limit` | 必填；超限必须标注 `truncated` |
 | `isolation` | `none` / `process_group` / `sandbox`（见 [SECURITY_MODEL.md](SECURITY_MODEL.md) §5） |
@@ -63,7 +69,7 @@
 | `cost_hint` | 相对成本（用于计划预算与并发决策） |
 | `version_probe` | 如何获取工具版本（必须写入证据） |
 
-### 3.1 现状缺口（已验证）
+### 3.1 G0 基线缺口
 
 | 缺口 | 证据 |
 |---|---|
@@ -76,6 +82,8 @@
 | 启发式仅在 `full=true` 时启用；`verify(false)` 只执行配置命令 | `crates/codeforge-core/src/lib.rs:747-750` |
 | 引擎“可用性”与“能否分析”脱节：`ExternalToolAdapter` 只实现 `metadata`/`status`，`analyze` 落 trait 默认 `Unsupported`，注册表对 `Unsupported` 静默忽略，但 `statuses()` 仍上报 `available: true` | `crates/codeforge-engines/src/lib.rs:96-125,230-260,308-334` |
 
+2.0.0 已将 Go 的 `go build`、`go test` 和 C 的 `cmake --build`、`ctest` 分配给各自的构建和测试项。实际选择还取决于项目配置、工具可用性及 `full`。外部工具出现在可用性列表中，只表示发现了它。核实本次诊断是否调用外部程序，请查看 `coverage.external_runs`。
+
 ## 4. 验证计划（VerificationPlan）
 
 | 编号 | 规则 |
@@ -87,7 +95,7 @@
 | VP-05 | 计划不得隐式依赖工作区内容中的可执行文件或仓库内配置命令；显式使用仓库配置命令必须标注 `source: "repository_config"` 并要求授权 |
 | VP-06 | 计划必须声明预算（总时长、并发度、输出总量），超预算项标记 `skipped: budget` |
 
-### 4.1 现状缺口（已验证）
+### 4.1 G0 基线缺口
 
 | 缺口 | 证据 |
 |---|---|
@@ -109,7 +117,7 @@
 | VX-07 | 验证不得写入工作区；需要构建产物时必须使用显式临时目录并声明 |
 | VX-08 | 隔离级别必须随结果返回；`none` 级别必须显式标注 |
 
-### 5.1 现状缺口（已验证）
+### 5.1 G0 基线缺口
 
 | 缺口 | 证据 |
 |---|---|
@@ -119,6 +127,8 @@
 | 无取消通道；`codeforge-scheduler` 全仓零引用 | `crates/codeforge-scheduler/src/lib.rs:240-246` |
 | 超时后丢弃已采集输出（返回空 stdout/stderr）但仍产出 `Failed` 检查项 | `crates/codeforge-verification/src/lib.rs:218-227` |
 | 唯一的子进程残留测试被 `#[ignore]` 标记，CI 从不运行 | `crates/codeforge-verification/src/lib.rs:286-290` |
+
+2.0.0 的 `spawn_scoped` 清空继承环境后传入命令配置的变量。执行器支持取消令牌，并通过 Unix 进程组或 Windows 作业对象管理子进程。详细限制见[安全模型](SECURITY_MODEL.md#6-取消)。
 
 ## 6. 结果模型
 
@@ -134,7 +144,7 @@
 | `cancelled` | 执行中被取消（**提案新增**） | 否 |
 | `inconclusive` | 完成但无法判定（输出截断、工具自身报告不确定）（**提案新增**） | 否 |
 
-> `cancelled` / `inconclusive` 为**提案**，属 `protocol::VerificationStatus` 的枚举扩展，会影响公共契约，需 G1 授权（见 [RISKS.md](RISKS.md)）。
+> 2.0.0 的 Rust 枚举 `VerificationStatus` 仍只有前五项。工作项验证会把取消的检查项标为 `cancelled`，并从失败计数中扣除。兼容接口可能返回 `failed` 且 `reason` 为 `cancelled`。两种表示都不构成通过证据。`inconclusive` 仍是提案。
 
 ### 6.2 检查项字段（目标）
 
@@ -145,7 +155,7 @@
 | `command` | 完整 argv 数组 |
 | `cwd` | 实际工作目录（工作区内） |
 | `env_digest` | 实际传入环境变量的键集合 + 值哈希（不落原值） |
-| `exit_code` | **结构化**整数（现状仅自由文本） |
+| `exit_code` | **结构化**整数（G0 仅自由文本） |
 | `duration_ms` | 墙钟耗时 |
 | `output_hash` | stdout/stderr 各自哈希 |
 | `output_truncated` | 截断标志 |
@@ -153,7 +163,7 @@
 | `isolation` | 实际隔离级别 |
 | `plan_hash` / `request_id` | 关联 |
 
-### 6.3 现状缺口（已验证）
+### 6.3 G0 基线缺口
 
 | 缺口 | 证据 |
 |---|---|
@@ -176,7 +186,7 @@
 | VG-05 | 判定必须记录：策略版本、所需类别、实际类别、判定结论、理由 |
 | VG-06 | 判定不得被调用方参数绕过；如需豁免必须是**显式授权 + 记录**，不是布尔开关 |
 
-### 7.1 现状缺口（已验证）
+### 7.1 G0 基线缺口
 
 | 缺口 | 证据 |
 |---|---|
@@ -190,6 +200,8 @@
 | 外部引擎失败被静默丢弃（ruff 仅接受退出码 0/1，其余与错误一律忽略；clippy 不校验退出码） | `crates/codeforge-core/src/lib.rs:679-686,705-710` |
 | 分析缓存复用不区分来源：`include_external=false` 时仍会复用上一轮缓存中的外部引擎诊断（缓存为进程内、按引擎实例） | `crates/codeforge-core/src/lib.rs:229-243,560-610` |
 | 覆盖率 `submitted_files` 直接等于选中文件数，而非实际提交给引擎的数量（缓存命中时不减少） | `crates/codeforge-core/src/lib.rs:275-286` |
+
+2.0.0 的 `DetailedVerificationCheck` 单列 `exit_code` 和 `reason`。内置分析缓存只保存逐文件的原始内置诊断。覆盖率中的 `submitted_files` 统计本轮实际提交给内置引擎的文件数，`cache_hits` 另列复用记录。
 
 ## 8. 与其他层的接口
 
@@ -215,13 +227,13 @@
 | VR-09 | 超时终止进程树：孙进程不残留（必须在 Windows 与 Linux 各自验证） |
 | VR-10 | 环境变量：未在允许列表中的变量不传入子进程 |
 | VR-11 | 验证不写工作区：执行前后工作区文件哈希集合不变（临时目录除外且已声明） |
-| VR-12 | 槽位语义正确：`build` 槽位不得由测试命令填充，`tests` 槽位不得由构建命令填充（覆盖现状 Go/C 缺陷） |
+| VR-12 | 槽位语义正确：`build` 槽位不得由测试命令填充，`tests` 槽位不得由构建命令填充（覆盖 G0 的 Go/C 缺陷） |
 | VR-13 | 无 grammar 语言不得报告“语法通过”：应报告 `unavailable` 或 `not_applicable` |
 | VR-14 | 外部引擎失败可见：非预期退出码必须产生 `unavailable`/`failed` 项，不得静默消失 |
 | VR-15 | 缓存来源可追溯：复用缓存诊断时必须标注来源与缓存命中，不得改变 `include_external` 语义 |
 | VR-16 | 覆盖率如实：`submitted_files` 等于实际提交数 |
 
-## 10. 未验证事项
+## 10. G0 审计时未验证的事项
 
 - 未实测 PowerShell 语法检查在缺参数时的实际行为（基于代码静态阅读）。
 - 未实测 Go/C 槽位错配在真实仓库中的判定后果（基于代码静态阅读）。

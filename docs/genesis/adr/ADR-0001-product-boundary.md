@@ -5,9 +5,11 @@
 - 审计基线：远端 `main` @ `9c04c556fea242d70f41719d7bcf816c181525c9`
 - 关联：[PRODUCT_POSITIONING.md](../PRODUCT_POSITIONING.md)、[ROADMAP.md](../ROADMAP.md)、[RISKS.md](../RISKS.md) R-09/D-10
 
+> 下文记录 CodeForge 在 G0 的定位提案。项目后来更名为 Ergondesu。2.0.0 已提供 MCP 服务、CLI、桌面应用与 Rust SDK。连接方式和兼容范围见[迁移指南](../INTEGRATION.md)。
+
 ## 背景
 
-现状定位与目标定位存在可验证差异：
+审计时，原有定位和目标定位有以下差异：
 
 - `README.md:3` 声明项目阶段为 Alpha；`README.md:7-9` 声明“不是 IDE、不是自主编码 Agent”；`README.md:22` 声明“不是 AI 编码助手”。
 - `Cargo.toml:19,21` 的 description 与 keywords 仍以 `static-analysis` 为核心表述。

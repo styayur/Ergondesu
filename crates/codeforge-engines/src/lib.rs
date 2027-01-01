@@ -208,6 +208,18 @@ impl AnalysisEngine for BuiltinAdapter {
     async fn analyze(&self, request: &EngineRequest) -> Result<EngineOutput, EngineError> {
         let mut output = EngineOutput::default();
         for file in self.matching_files(request) {
+            // Let callers stop the future between files, without requiring
+            // a particular async runtime or splitting the engine request.
+            let mut yielded = false;
+            std::future::poll_fn(|cx| {
+                if yielded {
+                    return std::task::Poll::Ready(());
+                }
+                yielded = true;
+                cx.waker().wake_by_ref();
+                std::task::Poll::Pending
+            })
+            .await;
             let source = match std::fs::read_to_string(&file) {
                 Ok(source) => source,
                 Err(error) => {

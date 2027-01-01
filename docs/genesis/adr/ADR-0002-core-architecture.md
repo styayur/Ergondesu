@@ -5,9 +5,11 @@
 - 审计基线：远端 `main` @ `9c04c556fea242d70f41719d7bcf816c181525c9`
 - 关联：[ARCHITECTURE.md](../ARCHITECTURE.md)、[MODULE_MAP.md](../MODULE_MAP.md)、[DEPENDENCY_GRAPH.md](../DEPENDENCY_GRAPH.md)、[MIGRATION_PLAN.md](../MIGRATION_PLAN.md)
 
+> 六层是逻辑设计。2.0.0 的 CLI 和 MCP 仍直接依赖多个底层 crate，例如 `codeforge-verification`。评估编译边界时请参看[实现架构](../../ARCHITECTURE.md)与各 crate 的 `Cargo.toml`。
+
 ## 背景
 
-现状（已验证）：
+G0 审计记录：
 
 - `codeforge-core` 是枢纽：2896 行（单文件 `lib.rs` 1426 行），同时承担门面、外部进程编排（`:645-717`）、两套 JSON 解析器（`:953-1180`）、9 语言验证计划启发式（`:719-910`）、基准命令探测（`:912-940`）、语法校验（`:1209-1288`）、git 分支同步（`:1312`）。
 - `codeforge-fleet` 绕过 core 门面直接使用下层 crate，并重复实现 git 分支同步、诊断→变换转换、sandbox→preview→apply→verify 流程。
