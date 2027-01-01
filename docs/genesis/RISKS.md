@@ -1,7 +1,18 @@
-# 风险与决策（RISKS）
+# Genesis 风险与决策记录
 
-> 状态：G0。**风险等级为工程判断，证据列为已验证源码事实；未验证项单列。**
+> 本文记录 G0 审计和后续处置。风险等级是当时的工程判断。第 1 节的行号和第 2 节的阻塞状态属于相应审计阶段。复查发行版时，请先确认目标提交及其构建记录。
 > 审计基线：远端 `main` @ `9c04c556fea242d70f41719d7bcf816c181525c9`。
+
+## 2.0.0 复查要点
+
+| 原记录 | 复查时应注意 |
+|---|---|
+| R-01 至 R-05 | 主机授权、事务校验、进程组与取消机制已有变动。内置诊断仍可能在请求取消后继续扫描。见[安全模型](SECURITY_MODEL.md)和[事务恢复](INTEGRATION.md#事务恢复)。 |
+| R-06、R-07、R-10、R-16 | Go 和 C 的构建、测试命令已分开。分析缓存只保存内置诊断。工作项的回执能表示取消，Rust 枚举保留原有五种状态。核对[验证模型](VERIFICATION_MODEL.md)和[证据模型](EVIDENCE_MODEL.md)后再解释报告。 |
+| R-11、D-07 至 D-09 | 早期分支曾删除部分模块。2.0.0 保留插件、调度器、禁用的 AI 提供者、任务类型和 `EvidenceLevel`。详见[公共接口](PUBLIC_API.md)。 |
+| R-12、R-21、R-22 | 安全工作流已运行 `cargo deny`。标签发布流程为制品生成来源证明，手动演练不会签发这一证明。核对[发布流程](../../.github/workflows/release.yml)、[CodeQL 复查](../../security/codeql-triage.md)和 [serde_with 来源](../../security/serde-with.md)。 |
+| R-17、R-18、D-02、D-03、D-12 | stdio 支持新旧两种握手。Rust 和 TypeScript 的语义查询需显式配置和执行授权，不能据此推断其他语言的覆盖率。见[迁移指南](INTEGRATION.md#mcp-与语义查询)。 |
+| R-20 | 桌面端的 **Run review** 和 **Analyze workspace** 都请求外部分析。是否实际运行取决于授权和工具可用性。设置页的上传与遥测说明不能约束外部程序。 |
 
 ## 1. 风险登记
 
@@ -18,7 +29,7 @@
 | R-09 | 定位与元数据变更属公共契约 | `README.md:3,7-9,22` 与 `Cargo.toml:19,21`（description/keywords 含 `static-analysis`）与新定位不一致 | 修改即公共契约变更，需授权与兼容说明 | 中 | G1 单独授权后统一修改；本轮不改 | G1（需决策 D-10） |
 | R-10 | 缓存复用导致来源不可追溯 | `crates/codeforge-core/src/lib.rs:229-243,560-610`（缓存含外部引擎诊断；`include_external=false` 仍复用） | 结果中出现未请求的外部引擎诊断；覆盖率 `submitted_files` 失真（`:275-286`） | 中 | 缓存来源标注 + 覆盖率如实（EP-05、VR-15、VR-16） | G2/G4 |
 | R-11 | 死依赖与占位模块 | `core → plugin`/`core → scheduler` 已随 `c2f8176` 摘除；`codeforge-plugin` crate 已删（`737a99f`）；`core::ai` 已删（`e723372`）；`codeforge-scheduler` crate 已删（`c79a3c5`）；`engines/*/engine.toml` 已删（`a37666f`）；`TaskRecord`/`TaskStatus` 已删（`d591cb4`）；余 `EvidenceLevel` 单标签 | 编译面与依赖面虚高；能力被误认为已实现 | 中 | 接入或删除（ai/plugin/scheduler/engine.toml/TaskRecord 均已落地，余 EvidenceLevel） | G5 |
-| R-12 | 供应链与安全流水线缺口 | vendored glib 为 path 依赖且 `Cargo.lock:1589-1607` 无 `source`/`checksum`；`deny.toml` 存在但**未被任何工作流引用**（`grep -rln deny .github/workflows/` 空）；`release.yml:200` `overwrite_files: true`；无签名/证明。**`deny.toml` 缺口比原记录更深**：该文件从未被任何工作流引用，且按 cargo-deny 0.22 的 schema **本身即无效配置**（`[advisories]` 的 `vulnerability`/`unmaintained` lint 级键在该系列被删除，工具报 `error[unexpected-value]` + `failed to deserialize config` 后直接 exit 2）——即历史上一旦接入也只会得到「零检查」而非「宽松检查」。2026-12-14 已重写并接入 `security.yml`，见 [ADR-0012](adr/ADR-0012-supply-chain-gate.md)。**CodeQL 部分原表述失实，已更正**：7 条告警全部 dismissed，且**确有处置留痕**——`dismissed_reason=false positive`、dismissing account `styayur`、`dismissed_at` 2026-12-03T04:10:31–34Z、每条均有技术注释（原文误记为 `dismissal_reason=null`）。真正缺口改记为三条：(1) 告警 1–5 共用一条注释，其内容排除的正是被标代码的类型（GObject/MyBoxed/GValue），**GitHub 记录的理由不可复核**——但 2026-12-16 已逐条追溯 `copy_into_value`/`clear_value` 调用点，#4/#5 由 plausible 升级为 **sound**，耐久 triage §3 列 4 对 7 条均给出可复核的源码理由（重写 GitHub 注释属 owner 决策，未改）；(2) CodeQL 配置**不在仓库内**（无任何工作流引用，属 GitHub 默认设置），`build-mode=none` 即未真实构建；(3) 逐条核对与可达性证据已写入 [`security/codeql-triage.md`](../../security/codeql-triage.md)；2026-12-16 于 HEAD `c4dd234` 重建实时基线——`git diff 9c04c55 c4dd234 -- vendor/glib` 为空、**0 open / 7 dismissed**、当日 `07:33–07:34Z` 分析仍 0 open | 漏洞评估存在盲区；发布资产可被覆盖；GitHub 注释理由不可复核（耐久 triage 记录已可复核）、扫描配置不可评审 | **高** | `cargo deny` 已接入并在 ubuntu runner 绿色执行两次（merge ref run `49313824001`；分支头 run `49318847230` @ `ec3042a` 经新增 `workflow_dispatch` 手动触发，四 job 全绿，deny 0 error/41 warning 与本机同数、audit 无 serde_json）、发布不可变与证明（待）、告警处置留痕（已落地）、CodeQL 配置入仓（待决策） | G1（流程）/ G5 |
+| R-12 | 供应链与安全流水线缺口 | vendored glib 为 path 依赖且 `Cargo.lock:1589-1607` 无 `source`/`checksum`；`deny.toml` 存在但**当时未被任何工作流引用**（`grep -rln deny .github/workflows/` 空）；`release.yml:200` `overwrite_files: true`；无签名/证明。**`deny.toml` 缺口比原记录更深**：截至该次审计，工作流尚未引用该文件，且按 cargo-deny 0.22 的 schema **本身即无效配置**（`[advisories]` 的 `vulnerability`/`unmaintained` lint 级键在该系列被删除，工具报 `error[unexpected-value]` + `failed to deserialize config` 后直接 exit 2）——即历史上一旦接入也只会得到「零检查」而非「宽松检查」。2026-12-14 已重写并接入 `security.yml`，见 [ADR-0012](adr/ADR-0012-supply-chain-gate.md)。**CodeQL 部分原表述失实，已更正**：7 条告警全部 dismissed，且**确有处置留痕**——`dismissed_reason=false positive`、dismissing account `styayur`、`dismissed_at` 2026-12-03T04:10:31–34Z、每条均有技术注释（原文误记为 `dismissal_reason=null`）。真正缺口改记为三条：(1) 告警 1–5 共用一条注释，其内容排除的正是被标代码的类型（GObject/MyBoxed/GValue），**GitHub 记录的理由不可复核**——但 2026-12-16 已逐条追溯 `copy_into_value`/`clear_value` 调用点，#4/#5 由 plausible 升级为 **sound**，耐久 triage §3 列 4 对 7 条均给出可复核的源码理由（重写 GitHub 注释属 owner 决策，未改）；(2) CodeQL 配置**不在仓库内**（无任何工作流引用，属 GitHub 默认设置），`build-mode=none` 不运行完整 Rust 构建，但 rust-analyzer 仍可能执行构建脚本和过程宏；(3) 逐条核对与可达性证据已写入 [`security/codeql-triage.md`](../../security/codeql-triage.md)；2026-12-16 于 HEAD `c4dd234` 重建实时基线——`git diff 9c04c55 c4dd234 -- vendor/glib` 为空、**0 open / 7 dismissed**、当日 `07:33–07:34Z` 分析仍 0 open | 漏洞评估存在盲区；发布资产可被覆盖；GitHub 注释理由不可复核（耐久 triage 记录已可复核）、扫描配置不可评审 | **高** | `cargo deny` 已接入并在 ubuntu runner 绿色执行两次（merge ref run `49313824001`；分支头 run `49318847230` @ `ec3042a` 经新增 `workflow_dispatch` 手动触发，四 job 全绿，deny 0 error/41 warning 与本机同数、audit 无 serde_json）、发布不可变与证明（待）、告警处置留痕（已落地）、CodeQL 配置入仓（待决策） | G1（流程）/ G5 |
 | R-13 | CI 覆盖缺口 | 仅 ubuntu+windows（无 macOS）；测试为 `--lib --bins --tests`（无 benches/doctests）而 clippy 用 `--all-features`；MSRV 仅 `cargo check`；`codeforge-verification` 子进程测试被 `#[ignore]`；前端零单测且 `check_desktop_browser.py` 使用合成 `__TAURI_INTERNALS__` 夹具 | 平台与测试面覆盖不足；关键行为从未在 CI 运行 | 中 | 扩展矩阵与测试面；双平台安全用例（SECURITY_MODEL §12） | G1 |
 | R-14 | 自动合并与分支规则偏宽 | `native-automerge.yml` 对 owner（`styayur`，id `49699333`）的 PR 自动启用合并；默认分支由**仓库规则集**保护（非经典 branch protection，API 返回 `Branch not protected`）：规则集 “Native CI and default branch safety”（active）含 `required_status_checks` = `ubuntu-latest` + `windows-latest`（`strict_required_status_checks_policy: false`）、`pull_request.required_approving_review_count: 0`、无 code owner 审查；规则集 “Portfolio default branch safety”（active）含 `dismiss_stale_reviews_on_push: true`、`required_review_thread_resolution: true`、仅允许 `squash`。两者均禁止删除与 force-push | 破坏性变更可能在 0 人工审批下自动合入 | 中 | 收紧自动合并条件与必需检查/审批（需授权，属仓库治理） | G1（需决策） |
 | R-15 | 文档与代码不一致 | `docs/DEVELOPMENT.md:26` 链接不存在的 `codeforge-regression.yml`；`CONTRIBUTING.md:16`、`docs/DOCUMENTATION_CHECKS.md:41`、`docs/RELEASE_PREPARATION.md:11` 声称存在“CodeForge regression gate”（与 `agents.md:51-55` 退役说明冲突）；`docs/protocol.md:27,68-78` 字段描述错误；`docs/FLEET.md:75-77,94-104` 状态与退出码稳定性表述不实；`docs/baseline.md:14` 版本过期；README 未列出 `lint`/`beautify`/`optimize`/`stats` | 读者与 Agent 被误导；审计结论被污染 | 中 | 以代码为准修正文档（需授权，本轮不改） | G1 |
@@ -30,7 +41,7 @@
 | R-21 | **安全门禁的审计对象与发行对象不是同一棵树** | G1 分支自 `b52f325` 分叉后**从未合入** `origin/main` 的 `9c04c55`，而该提交才是审计基线。后果（2026-12-14 实测）：分支 `Cargo.lock` 锁 `serde_json 1.0.154`，本机 `cargo audit` **exit 1、3 条漏洞**（RUSTSEC-2026-0649 RawValue 跳过 JSON 校验、RUSTSEC-2026-0650 解析不可信输入可栈溢出、RUSTSEC-2026-0659 bool 作 map key 产生非 UTF-8 错误，修补版本分别 ≥1.0.157/≥1.0.157/≥1.0.156）；而 `Security` 工作流的 `cargo-audit` job 在同一天**success**——因为 `pull_request` 事件审计的是 merge ref（已含 main 的 1.0.157），两侧加载的都是 1643 条告警、扫的都是 520 个依赖，差异只在 lockfile。同一提交还带来 Actions SHA 固定、`dompurify 3.4.17→3.5.1`、Monaco editor 过滤器补丁。**已发布资产受影响**：`git show v2.0.0-rc.4:Cargo.lock` 亦为 `1.0.154`，故 rc.4 的 CLI/桌面包内含上述三条已修补告警 | 「CI 绿」被误读为「分支可发行」；门禁对其未审计的树负责；已发布候选带已知可修告警 | **高** | 已合入 `origin/main`（`69147ea`，merge-tree 预检无冲突）；**部分处置（2026-12-14）**：`security.yml` 加 `workflow_dispatch`（`ec3042a`）并对分支头手动触发 run `49318847230`，四 job 全绿——首次取得 `ec3042a` 自身的 audit/deny 证据（audit 末行 `warning: 2 allowed warnings found`，无 serde_json）。**未消除**：该证据依赖人工触发，push（仅 `main`）与 schedule 无各自记录；切候选前必须先确认分支不落后主干（已写进 MIGRATION_NOTES §5 发布前清单） | G1（已处置，流程项待做） |
 | R-22 | Chrono 失维护 | 工作区锁与全 feature 元数据已移除 Chrono。见 [serde_with 来源验证](../../security/serde-with.md) | 本地补丁需单独跟踪上游公告，禁止启用 Chrono 适配器 | 中 | 已删除 2027-06-30 到期的豁免。保留 3179 条冻结对照及旧摘要测试 | 关闭。8956c5b 已通过双平台及供应链检查，完整依赖图为零。继续核对每次升级的来源、差异和三处零计数 |
 
-## 2. 需要用户决策的问题
+## 2. 各阶段的决策选项与原始建议
 
 | ID | 决策 | 选项 | 建议 | 阻塞性 |
 |---|---|---|---|---|
@@ -51,7 +62,7 @@
 | D-15 | 破坏性变更的版本策略 | 语义化主版本 / 长期兼容分支 | 语义化主版本 + 迁移说明 | 不阻塞 G1 |
 | D-16 | `chrono` 替代方案（R-22） | **已选择 B：time 0.3.55 + protocol Timestamp** | 2026-12-18 用户明确：在 main `0bd1b37` 上隔离集成 Genesis 2.0 公共时间类型迁移，保留其他兼容/安全成果；12 字段＋1参数，JSON/CLI/旧摘要兼容。当时暂留的 Chrono dev oracle 已由冻结数据替代，见 R-22 | 新候选验证与 R-22 关闭条件单列；分支删除不再是阻塞 |
 
-## 3. 未验证假设
+## 3. G0 审计时未验证的假设
 
 | ID | 假设 | 若不成立的后果 |
 |---|---|---|

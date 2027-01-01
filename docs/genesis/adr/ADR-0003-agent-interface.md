@@ -5,9 +5,11 @@
 - 审计基线：远端 `main` @ `9c04c556fea242d70f41719d7bcf816c181525c9`
 - 关联：[AGENT_INTERFACE.md](../AGENT_INTERFACE.md)、[PROTOCOL_DESIGN.md](../PROTOCOL_DESIGN.md)、[ROADMAP.md](../ROADMAP.md) §G1、[RISKS.md](../RISKS.md) D-02…D-05
 
+> 2.0.0 通过 stdio 提供 13 个工具，包括 `evidence_retention`。服务端支持 `2024-11-05` 的 `initialize` 和 `2026-07-28` 的 `server/discover`。下文的 12 个工具和仅限旧版协议的说明分属初期设计与早期实现。实际调用见[接口说明](../AGENT_INTERFACE.md)及[协议选择](../PUBLIC_API.md#mcp-持久证据保留与协议选择)。
+
 ## 背景
 
-- 仓库内**不存在**任何 Agent 接口实现：无 MCP、无 JSON-RPC、无 stdio 协议（全仓 grep 仅命中 `std::process::Stdio` 与一个 `.mjs` 脚本）。
+- G0 审计时，仓库内没有 Agent 接口实现：无 MCP、无 JSON-RPC、无 stdio 协议（全仓 grep 仅命中 `std::process::Stdio` 与一个 `.mjs` 脚本）。
 - 现有对外形态只有 CLI（20 个顶层子命令）与 Tauri 桌面端；桌面端把全部错误降级为字符串（`apps/desktop/src-tauri/src/lib.rs` 等 15 处），CLI 退出码由错误文案子串匹配决定（`crates/codeforge-cli/src/main.rs:484-499`）。
 - 无取消通道：`codeforge-scheduler` 零引用；验证超时只杀直接子进程。
 - JSON 输出无 schema/版本信封。
