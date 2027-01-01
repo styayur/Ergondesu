@@ -180,6 +180,13 @@ class ReleaseReadback(unittest.TestCase):
             with self.subTest(change=change), self.assertRaisesRegex(SystemExit, "asset mismatch"):
                 self.check_remote(pages=[[release]])
 
+    def test_patch_has_its_own_release_identity(self):
+        self.source["tag"] = self.run["head_branch"] = self.release["tag_name"] = "v2.0.1"
+        with self.assertRaisesRegex(SystemExit, "release name"):
+            self.check_remote()
+        self.release["name"] = "Ergondesu v2.0.1"
+        self.assertEqual(self.check_remote(), 9)
+
     def test_stable_public_must_be_latest_and_not_a_prerelease(self):
         with self.assertRaisesRegex(SystemExit, "publication state"):
             self.check_remote("public")

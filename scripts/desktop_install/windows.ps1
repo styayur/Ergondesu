@@ -108,7 +108,9 @@ function Get-Installer([string] $Tag) {
     if ($Tag -cnotmatch '^v[0-9][0-9A-Za-z.-]+$') { throw 'unexpected release tag' }
     $dir = Join-Path $Work $Tag
     if ($ReadbackDir -and $Tag -eq $ToTag) {
-        if ($CandidateDir -or $Tag -cne 'v2.0.0' -or $Tag -cne $env:RELEASE_TAG) {
+        $supported = ($FromTag -ceq 'v2.0.0-rc.5' -and $Tag -ceq 'v2.0.0') -or
+                     ($FromTag -ceq 'v2.0.0' -and $Tag -ceq 'v2.0.1')
+        if ($CandidateDir -or -not $supported -or $Tag -cne $env:RELEASE_TAG) {
             throw 'unexpected release readback request'
         }
         $env:GH_TOKEN = $null

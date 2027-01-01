@@ -6,7 +6,7 @@
 
 命令行工具和模型上下文协议（MCP）服务端分别打包。将 MCP 客户端指向 `ergondesu-mcp` 的绝对路径。语言服务器需另行配置并授权执行。
 
-[下载最新版本](https://github.com/styayur/Ergondesu/releases/latest) · [Genesis 2.0 发行说明](docs/releases/v2.0.0.md) · [使用指南](docs/README.md) · [English](README.md)
+[下载最新版本](https://github.com/styayur/Ergondesu/releases/latest) · [v2.0.1 发行说明](docs/releases/v2.0.1.md) · [使用指南](docs/README.md) · [English](README.md)
 
 [![CI](https://github.com/styayur/Ergondesu/actions/workflows/ci.yml/badge.svg)](https://github.com/styayur/Ergondesu/actions/workflows/ci.yml)
 [![Security](https://github.com/styayur/Ergondesu/actions/workflows/security.yml/badge.svg)](https://github.com/styayur/Ergondesu/actions/workflows/security.yml)
@@ -15,7 +15,7 @@
 
 ## 首次扫描
 
-下载 Windows 或 Linux x86-64 命令行压缩包，对照 `checksums.txt` 核对 SHA-256 并[验证 GitHub 构建来源](docs/releases/v2.0.0.md)，再将 `ergondesu` 解压到 PATH 中的目录。Windows 包未签名。v2 命令行压缩包只提供新命令名。
+下载 Windows 或 Linux x86-64 命令行压缩包，对照 `checksums.txt` 核对 SHA-256 并[验证 GitHub 构建来源](docs/releases/v2.0.1.md)，再将 `ergondesu` 解压到 PATH 中的目录。Windows 命令行工具未签名。桌面安装包的发布者签名需单独核验。v2 命令行压缩包只提供新命令名。
 桌面版在 Windows 需要 WebView2，Linux 需要 WebKitGTK。可选的[语言工具](docs/ENGINES.md)需另行安装。
 
 在可信仓库中运行以下命令。
@@ -45,7 +45,7 @@ ergondesu review . --json
 
 ## 开发
 
-在 v2.0.0 源码目录中，可用 Cargo 安装命令行工具，或在本地构建命令行工具和 MCP 服务端。源码构建也提供旧命令名 `codeforge` 和 `codeforge-mcp`。Rust SDK 位于 `crates/ergondesu-sdk`。
+在 v2.0.1 源码目录中，可用 Cargo 安装命令行工具，或在本地构建命令行工具和 MCP 服务端。源码构建也提供旧命令名 `codeforge` 和 `codeforge-mcp`。Rust SDK 位于 `crates/ergondesu-sdk`。
 
 ```sh
 cargo install --locked --path crates/codeforge-cli

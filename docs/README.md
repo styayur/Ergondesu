@@ -1,7 +1,8 @@
 # Documentation
 
 Start with the [project README](../README.md) for installation and a first scan.
-[Ergondesu v2.0.0](releases/v2.0.0.md) continues CodeForge Engine.
+[Genesis v2.0.0](releases/v2.0.0.md) continues CodeForge Engine.
+See [v2.0.1](releases/v2.0.1.md) for the corrected CLI undo command and the limits of cancellation during built-in analysis.
 Use `ergondesu` with the published CLI archive. Source builds also include `codeforge`.
 See the [Genesis migration guide (中文)](genesis/INTEGRATION.md) for existing
 configuration, history, MCP clients and host permissions.
