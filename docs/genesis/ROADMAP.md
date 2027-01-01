@@ -1,6 +1,6 @@
 # Genesis 路线图（ROADMAP）
 
-> 当前接口见 [Genesis 迁移指南](INTEGRATION.md) 及 [验收矩阵](ACCEPTANCE_MATRIX.md) 为准；下列各阶段设计表保留原始目标。
+> 当前接口见 [Genesis 迁移指南](INTEGRATION.md)，各项验收结果见[验收矩阵](ACCEPTANCE_MATRIX.md)。下列设计表保留项目启动时的目标和技术假设。
 > 审计基线：远端 `main` @ `9c04c556fea242d70f41719d7bcf816c181525c9`。
 > 相关：[MIGRATION_PLAN.md](MIGRATION_PLAN.md)、[ACCEPTANCE_CRITERIA.md](ACCEPTANCE_CRITERIA.md)、[RISKS.md](RISKS.md)。
 
@@ -14,7 +14,7 @@
 - 不合并不同证据类别为统一质量分数。
 - 发行标识（Stable Tag/Release）不受影响；不 force-push；不删除审计证据。
 
-## 当前交付状态
+## 阶段交付记录
 
 | 阶段 | 状态 | 已交付与边界 |
 |---|---|---|
@@ -45,7 +45,7 @@
 | 目标 | 让**真实外部 Agent** 通过 MCP 在本地完成一次端到端只读工程任务，并具备可测试的权限与边界 |
 | 交付物 | `foundation`（路径边界/原子写/哈希/取消）、`agent` Core API、`policy`（六等级 + 默认拒绝）、`mcp` stdio 适配器、只读工具首批（`project_inspect`、`code_search`、`symbol_lookup`、`diagnostics_run` 只读模式）、`verification_plan`（仅计划，不执行外部命令）、端到端验收记录 |
 | 依赖 | G0 文档；`rmcp` 引入需单独授权（见 [PROTOCOL_DESIGN.md](PROTOCOL_DESIGN.md) D-1） |
-| 技术选择 | 现有为手写 legacy-only stdio；`rmcp` 是候选，采用前须验证兼容性；stdio 传输；JSON Schema 2020-12；Core API 与 MCP 解耦 |
+| 技术选择 | 设计时为手写 legacy-only stdio；`rmcp` 是候选，采用前须验证兼容性；stdio 传输；JSON Schema 2020-12；Core API 与 MCP 解耦 |
 | 测试策略 | 单元测试（边界/取消/权限）+ 协议一致性测试 + 双平台安全用例 + **真实 Agent 端到端脚本** |
 | 验收 | 见下 §G1 验收 |
 | 风险 | 路径边界接入属行为变更；`rmcp` 离线构建；协议版本漂移 |
@@ -88,7 +88,7 @@
 | 目标 | 让变更从“预览/应用”升级为“可验证、可回滚、可审计的事务” |
 | 交付物 | `transform` 事务完整性（原子写、锁、并发检测、历史完整性哈希）、`change_preview`/`change_apply`/`impact_analyze` 工具、规则安全性加固、git 读写分离 |
 | 依赖 | G1 权限层 + G2 影响分析 |
-| 技术选择 | temp + fsync + rename；工作区级锁；`before_hash`/`after_hash` 复核；git 写操作要求 `Publish` |
+| 技术选择 | temp + fsync + rename；工作区级锁；`before_hash`/`after_hash` 复核；原计划 Git 写操作统一要求 `Publish`，后按 [ADR-0019](adr/ADR-0019-git-write-path-policy-grading.md) 区分本地写入与推送 |
 | 测试策略 | 崩溃一致性、并发竞态、越界拒绝、规则安全语料、双平台 |
 | 验收 | 任何成功写入必有事务 + 证据；篡改历史被检测；越界路径被拒绝；`safe` 修复不得产生错误改写 |
 | 风险 | 规则误改写（现状已存在）；锁引入死锁/性能回退 |
@@ -129,9 +129,9 @@
 | 安全用例未在双平台运行 | 相关能力不得宣称可用 |
 | 证据缺失 | 不得将“未验证”表述为“通过” |
 
-## 未验证事项
+## 设计阶段遗留事项
 
 - 各阶段工期与资源未评估（本轮不做排期）。
 - `rmcp` 与本仓 MSRV（1.90）/ edition 2024 的兼容未实测。
 - G2 的 LSP 语言覆盖范围未确定。
-- G5 是否保留 `codeforge-plugin` 已决策删除（`737a99f`，见 [RISKS.md](RISKS.md) D-07）。
+- G5 曾决定删除 `codeforge-plugin`（`737a99f`，见 [RISKS.md](RISKS.md) D-07）。主线随后为兼容性保留了该 crate，详见[公共 API 兼容说明](PUBLIC_API.md)。

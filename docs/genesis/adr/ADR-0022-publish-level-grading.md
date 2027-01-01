@@ -1,6 +1,8 @@
 # ADR-0022：网络发布动作的授权分级（PB-07k，实施 [ADR-0014](ADR-0014-spawn-policy-root.md) 决策 4）
 
-> 状态：已实施（本文件与代码同一提交）。**行为收紧一处**：进 [MIGRATION_NOTES](../MIGRATION_NOTES.md) §2 与 rc.5 发行说明必需条目。**无线协议变化**（fleet 走 CLI/库面，不经 MCP 工具），故不进 §2 的"客户端可见"清单之外的任何协议条目。
+> 本文记录当时仅对 `gh` 实施授权分级的决定。[ADR-0019](ADR-0019-git-write-path-policy-grading.md) 随后补充了 Git 写入规则。当前建分支、暂存和提交需要 `Write`，推送需要 `Publish`。完整配置见 [Fleet 使用指南](../../FLEET.md)。
+>
+> 状态：已实施（本文件与代码同一提交）。**行为收紧一处**：进 [MIGRATION_NOTES](../MIGRATION_NOTES.md) §2 与 rc.5 发行说明必需条目。**未更改通信协议**（fleet 走 CLI/库面，不经 MCP 工具），故不进 §2 的"客户端可见"清单之外的任何协议条目。
 > 触发来源：ADR-0014 决策 4 明确记为"**本批未做，仅记边界**"，而 `crates/codeforge-fleet/src/pr.rs` 的调用点留着注释"Still `Execute`: the `Publish` split for network publication is ADR-0014 decision 4, deliberately left to the next batch"。本批实施它。
 
 ## 背景
@@ -49,7 +51,7 @@
 
 ## 验证
 
-本机工具链为 `stable-x86_64-pc-windows-gnu`（无 MSVC），三门于**恢复被证伪的级别之后**重跑，日志在 `D:/temp/cf-pb07k/`：
+本机工具链为 `stable-x86_64-pc-windows-gnu`（无 MSVC），三门于**恢复被证伪的级别之后**重跑，日志保存在本机临时目录：
 
 | 门 | 命令 | 结果 |
 |---|---|---|

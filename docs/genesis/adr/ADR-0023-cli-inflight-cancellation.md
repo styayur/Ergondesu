@@ -1,6 +1,8 @@
-# ADR-0023：CLI 在飞取消（PB-07d，Ctrl-C → `CancellationToken`）
+# ADR-0023：取消正在运行的 CLI 操作（PB-07d，Ctrl-C → `CancellationToken`）
 
-> 状态：已实施（本文件与代码同一提交）。**无 MCP 工具面变化、无线协议变化**（CLI 不经 MCP）。`review`/`refactor`/`optimize`/`benchmark` 的取消变体是余项，**本单元不谎称它们可取消**。
+> 本次工作涵盖 `verify` 和 `apply` 的写入步骤。[ADR-0028](ADR-0028-cancellation-variants-for-remaining-commands.md) 随后扩展了对外部进程的取消支持，进程内的分析循环仍不支持运行中取消。
+>
+> 状态：已实施（本文件与代码同一提交）。**MCP 工具及通信协议未变**（CLI 不经 MCP）。`review`/`refactor`/`optimize`/`benchmark` 的取消变体是余项，当时尚不能通过上述机制取消。
 > 触发来源：EXECUTION_STATE §7 第 5 项 PB-07d「CLI Ctrl-C → `CancellationToken` 未做」。引擎侧取消汇点（`verify_with_cancellation`/`apply_preview_with_cancellation`）与 MCP 侧的 `notifications/cancelled` → token 接线早已落地（[ADR-0007](ADR-0007-stdio-transport-concurrency.md)、[ADR-0020](ADR-0020-mcp-transaction-error-codes.md)），CLI 是缺失的信号源。
 
 ## 背景
