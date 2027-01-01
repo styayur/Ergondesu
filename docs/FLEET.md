@@ -45,6 +45,10 @@ patterns = [
 ```
 
 Replace `workspace_root` and the repository names with your own paths.
+Relative workspace roots resolve from the configuration file's directory.
+Without `--config`, Fleet reads `fleet.toml` in the current directory.
+Use a trusted configuration file, especially when running inside a checkout
+you have not reviewed.
 Review each repository's `.codeforge.toml` and detected native commands.
 They can run with your account's permissions.
 

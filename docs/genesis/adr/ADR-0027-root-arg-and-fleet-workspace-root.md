@@ -1,16 +1,18 @@
 # ADR-0027：`root_arg` 类型化与 `fleet.toml` `workspace_root` 的评估（PB-07b/§7 ⑤ 余项，均保留现状 / 澄清非缺口）
 
+> 使用前请核对配置文件的来源。省略 `--config` 时，CLI 会读取当前目录的 `fleet.toml`。在陌生仓库中运行前，应显式指定已审核的配置文件。相对的 `workspace_root` 以配置文件所在目录为基准。
+>
 > 状态：已评估，两项均**零代码变更**——`root_arg` 类型化决策为**保留 `PathBuf`**（与 [ADR-0026](ADR-0026-policy-root-typing.md) 对 `policy_root` 的结论同构）；`fleet.toml` 的 `workspace_root` 经信任模型核查**澄清为操作员可信配置、非边界缺口**，此前"由文件内容决定报告写到哪棵目录树"的余项口径低估了信任边界。[EXECUTION_STATE](../EXECUTION_STATE.md) §7 下一动作 ⑤ 的两子项据此改判。
 > 触发来源：[EXECUTION_STATE](../EXECUTION_STATE.md) §7 ⑤「PB-07b 余项（`root_arg` 类型化、…、`fleet.toml` 的 `workspace_root`）」；[SECURITY_MODEL](../SECURITY_MODEL.md) §3 行「`root_arg` 只是"存在的目录"…缺的是类型不是正确性」「`fleet.toml` 的 `workspace_root` 仍由文件内容决定报告写到哪棵目录树（PB-07b/PB-07c）」。
 
 ## 背景
 
-1. **`root_arg`**（`crates/codeforge-mcp/src/tools.rs:1959-1977`）是 MCP 工具 `root` 参数的**唯一提取入口**：从不可信 `arguments` 取 `root` 字符串 → `PathBuf::from(raw).canonicalize()`（`:1964`，不可解析即 `CF_WORKSPACE_NOT_FOUND`）→ `is_dir()` 校验（`:1970`）→ 返回**已 canonical、已存在、已是目录**的 `PathBuf`。全部 ~15 个 MCP 工具都经 `root_arg(arguments)?` 取得根（`tools.rs:163/:254/:379/:467/:548/:697/:760/:836/:962/:1032/:1070/:1131` 等），喂给 `PolicyEngine::require(&root, level, None)` 与下游工作区操作。
+1. **`root_arg`**（`crates/codeforge-mcp/src/tools.rs:1959-1977`）是 MCP 工具 `root` 参数的**唯一提取入口**：从不可信 `arguments` 取 `root` 字符串 → `PathBuf::from(raw).canonicalize()`（`:1964`，不可解析即 `CF_WORKSPACE_NOT_FOUND`）→ `is_dir()` 校验（`:1970`）→ 返回**已 canonical、已存在、已是目录**的 `PathBuf`。当时注册的 12 个 MCP 工具都经 `root_arg(arguments)?` 取得根（`tools.rs:163/:254/:379/:467/:548/:697/:760/:836/:962/:1032/:1070/:1131` 等），喂给 `PolicyEngine::require(&root, level, None)` 与下游工作区操作。
 2. **`root_arg` 的授权比对已两侧 canonical**：[EXECUTION_STATE](../EXECUTION_STATE.md) §7 ⑤ 与 [SECURITY_MODEL](../SECURITY_MODEL.md) §3 均已复核记明「授权比对本身已复核为两侧 canonical（`policy.rs:180/:377/:710` + `canonical_root:813`），故本项缺的是**类型**不是正确性」。即 `root_arg` 产出的 `PathBuf` 进入 `require` 后，比对两侧都经 canonical，正确性已在。
 3. **`fleet.toml` 的 `workspace_root` 解析**（`crates/codeforge-fleet/src/config.rs`）：`FleetSection.workspace_root: PathBuf`（`:167`，`#[serde(default)]`）来自文件内容；`from_toml_str`（`:74-89`）以 `source_path.parent()` 为 `base`，相对值 `base.join(workspace_root)`、绝对值直用，再 `canonicalize()` 得 `resolved_workspace_root`（`:83-89`，不可解析即 `ConfigRead` 错误）。`report_root`（`:150-159`）= `resolved_workspace_root/.codeforge/fleet`，或 CLI 覆盖 `override_dir`。
 4. **`workspace_root` 下游已闭合的真实边界**：
    - `repositories()`（`config.rs:94-148`）对每个仓库 `path.canonicalize()` 后判 `path_within(&resolved_workspace_root, &canonical)`，越界即 `RepositoryOutsideWorkspace`（`:116-119`）——仓库**不能**逃出 `workspace_root`。
-   - 仓库名作为报告目录片段：取 `canonical.file_name()`，非 UTF-8 时回落配置拼写的末段组件，并就地注释「该名字later成为报告根下的目录片段，`vendor/sub` 会创建/逃逸多于一级」（`config.rs:120-133`）；证据目录 id 另经 `RelativePath::parse` + `bind_pending`（[ADR-0013](ADR-0013-workspace-path-type.md) 第二阶段）。
+   - 仓库名作为报告目录片段：取 `canonical.file_name()`，非 UTF-8 时回落配置拼写的末段组件，并就地注释「该名字随后成为报告根下的目录片段，`vendor/sub` 会创建/逃逸多于一级」（`config.rs:120-133`）；证据目录 id 另经 `RelativePath::parse` + `bind_pending`（[ADR-0013](ADR-0013-workspace-path-type.md) 第二阶段）。
    - 报告/证据写出全部经 `atomic_write`（`crates/codeforge-fleet/src/evidence.rs:290-323`）：`has_symlink_ancestor(parent)` 走查（`:303`，`symlink_metadata` 不跟随、命中即拒）+ temp `OpenOptions::create_new` + `sync_all` + 回读比对 + rename（`89aad0e`，unix 侧已由 CI run `49749424298` 回填）。
 5. **`fleet.toml` 的信任来源**：生产侧 `FleetConfig::load` 只由 **CLI 参数**调用——`crates/codeforge-cli/src/main.rs:1494`（`&run_args.config`）、`:1513`（`&args.config`）、`:1545`（`&report_args.config`）；`report_dir` 覆盖亦为 CLI（`:1506` `options.report_dir = run_args.report_dir.clone()`）。`grep` 全仓未发现对被分析仓库的 `fleet.toml` **自动发现**，其余 `load` 调用点均在 `#[cfg(test)]`/bench（`runner.rs:1684`、`config.rs:391`、`benches/fleet.rs:18`）。
 
@@ -28,7 +30,7 @@
 
 核查信任模型后，**澄清为非缺口**：
 
-- **`workspace_root` 是操作员可信配置，非不可信内容**：`fleet.toml` 由操作员经 CLI `--config` 提供（背景 5），无对仓库的自动发现；`report_dir` 覆盖同为 CLI。故「`workspace_root` 决定报告写到哪棵目录树」是**操作员指定报告位置的预期行为**，不是「不可信内容劫持写出位置」。此前余项口径把操作员配置当作不可信输入，**低估了信任边界**。
+- **`workspace_root` 是操作员可信配置，非不可信内容**：操作员可通过 CLI `--config` 选择 `fleet.toml`，也可接受当前工作目录下的默认文件（背景 5）。CLI 不会遍历各仓库搜索配置；`report_dir` 覆盖同为 CLI。故「`workspace_root` 决定报告写到哪棵目录树」是**操作员指定报告位置的预期行为**，不是「不可信内容劫持写出位置」。此前余项口径把操作员配置当作不可信输入，**低估了信任边界**。
 - **真实边界已闭合**：仓库被 `path_within` 绑定在 `workspace_root` 内（背景 4，被分析仓库不能逃出）；仓库名作为报告片段经 `file_name` 收敛 + `RelativePath::parse`/`bind_pending`；报告/证据写出经 `atomic_write` 的 `has_symlink_ancestor` + `create_new`（背景 4，经链接无法逃逸、经截断无法破坏既有文件）。一个**恶意被分析仓库**因此既不能重定向其他仓库的报告、也不能经链接/名字逃逸报告树。
 - **为何不再加绑定**：`workspace_root` 没有独立的 trusted 锚点可绑——操作员同时提供 `config` 路径与 `workspace_root`；强制「`workspace_root` 须在 `config_path.parent` 内」会**破坏合法的绝对 `workspace_root` 用法**（背景 3 的绝对支），属错误的收紧。运行期的仓库包含判定 + 写出守卫已是该面的正确收口。
 - **决策**：澄清为非缺口；更新 [SECURITY_MODEL](../SECURITY_MODEL.md)/[ACCEPTANCE_MATRIX](../ACCEPTANCE_MATRIX.md)/[EXECUTION_STATE](../EXECUTION_STATE.md) 的余项口径，并**明示信任假设与再议条件**（见下）。
@@ -59,5 +61,5 @@
 ## 未验证
 
 - 本 ADR 是**设计评估**、零代码变更，故无测试可跑；依据均来自源码直接阅读（`root_arg` `tools.rs:1959-1977` 及其 ~15 调用点、`FleetConfig::load` 生产调用点 `main.rs:1494/1506/1513/1545`、`config.rs:74-159`、`evidence.rs:290-346`），非推断。
-- 「`fleet.toml` 总是操作员经 CLI 提供」的假设基于当前 `grep`（生产侧只命中 CLI 与测试/bench）；未对**未来**调用点穷尽，故列入再议条件 1。
+- 「操作员已审核所选 `fleet.toml`，包括默认路径」的假设基于当前 `grep`（生产侧只命中 CLI 与测试/bench）；未对**未来**调用点穷尽，故列入再议条件 1。
 - `root_arg` 下游消费者对 `root` 的具体消费面（引擎/工作区如何绑定）未在本单元逐一追踪；本 ADR 只确证 `root_arg` 自身已 `canonicalize`+`is_dir` 且 `require` 两侧 canonical，下游工作区绑定的正确性归 [ADR-0013](ADR-0013-workspace-path-type.md) 的 `WorkspacePath` 汇点收口。

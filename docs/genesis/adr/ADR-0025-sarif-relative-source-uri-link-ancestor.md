@@ -1,5 +1,7 @@
 # ADR-0025：SARIF 相对源 URI 的链接祖先收口（最深存在祖先 canonicalize + 包含判定）
 
+> 导入时检查路径，读取文件时再次检查。两次检查之间仍可能发生文件替换，不能把一次导入成功视为后续读取的授权。
+>
 > 状态：已实施（本 ADR 与 `source_path` 改动、回归测试同一提交）。**wire 行为不变**：合法的仓库相对 URI（含尚不存在于磁盘的叶子）逐字按原样返回为 `diagnostic.file`/`AnalysisStep.file`；只新增一条**拒绝**分支——当相对 URI 的最深存在祖先经 `canonicalize` 解析后落在仓库根之外时拒绝导入。绝对 URI 分支不变。
 > 触发来源：[SECURITY_MODEL](../SECURITY_MODEL.md) §3 的 PB-08 行（`crates/codeforge-core/src/external.rs` `source_path` 只对绝对 URI 做符号链接校验）。该行 2026-12-16 逐读者复核后记为**潜在/纵深防御**（唯一磁盘读者 `read_source_within` 已被 PB-07c 加固），并明确「彻底在导入点收口需**先立 ADR 再实施**」。本 ADR 即那个先行设计；实施条件「缺 runner 证据」已于 2026-12-16 随网络/CI 恢复解除（unix 侧可取真实 symlink 证据）。
 
@@ -11,7 +13,7 @@
 2. **`root` 在调用前已 canonicalize**：`import_bytes` 在 `:75` 先 `root.canonicalize()?`，再于 `:77`（`diagnostic.file`）与 `:140`（`AnalysisStep.file`）调用 `source_path`。故相对支的收口可直接以 canonical `root` 为包含基准。
 3. **当前无读取预言机（本项为潜在）**：`source_path` 产出的 `diagnostic.file`/`AnalysisStep.file` 在全仓**仅一处**被当作磁盘路径读取——`baseline::fingerprint_diagnostic` → `read_source_within`（`crates/codeforge-baseline/src/lib.rs:740-751`）。该函数对 `repository_root` 与 `candidate` 各 `canonicalize` 后用 `codeforge_protocol::path::path_within` 证明包含、否则返回 `source=None`（PB-07c 已加固）。其余用途皆为展示/标识/SARIF 再导出（`protocol::path_to_sarif_uri`）。**故今天不存在可被直接利用的读取缺口**，本 ADR 收口的是导入点的纵深防御，而非修复在飞可利用漏洞。
 4. **返回形态被既有契约钉死为「相对标识符」**：回归 `standard_codeql_sarif_import_keeps_path_evidence_and_no_fix_authority`（`external.rs:343`）断言 `diagnostics[0].file == PathBuf::from("src/a b.rs")`——**相对**路径，且 root 是**空 tempdir**（`src/` 不存在）。这排除了「把相对支改为返回 canonical 绝对路径」的方案：那会改变 `diagnostic.file` 形态、破坏该断言、并影响 SARIF 再导出的标识。
-5. **本机已证实可复现植链场景**：`mklink /J`（Windows 无需管理员）可在被分析仓库内植入指向根外的目录联接，`symlink_metadata().is_symlink()` 可识别；unix 侧用 `std::os::unix::fs::symlink_dir`。fleet `atomic_write` 写侧（`89aad0e`）已用同款植链断言本地跑绿，证明该测试模式在 Windows 本机非空过。
+5. **本机已证实可复现植链场景**：`mklink /J`（Windows 无需管理员）可在被分析仓库内植入指向根外的目录联接，`symlink_metadata().is_symlink()` 可识别；unix 侧用 `std::os::unix::fs::symlink`。fleet `atomic_write` 写侧（`89aad0e`）已用同款植链断言本地跑绿，证明该测试模式在 Windows 本机非空过。
 
 ## 决策
 
@@ -41,12 +43,12 @@
 ## 实施
 
 - `crates/codeforge-core/src/external.rs` `source_path` 相对支（`:300-302`）：新增最深存在祖先 canonicalize + `strip_prefix(root)` 门；上溯止于 `root`；越界拒为 `invalid`。绝对支与 `:303-312` 词法校验不变。
-- 回归测试：在 `external.rs` `mod tests` 新增一条，于被分析仓库内植入指向根外的目录链接（unix `symlink_dir`／Windows `mklink /J`），断言穿过的相对 URI 导入被拒，且根外目标未被读取；同时保留「合法相对叶子在空 root 下仍通过」的既有断言不被破坏。
+- 回归测试：在 `external.rs` `mod tests` 新增一条，于被分析仓库内植入指向根外的目录链接（Unix `symlink`／Windows `mklink /J`），断言穿过的相对 URI 导入被拒，测试未单独监测磁盘读取；同时保留「合法相对叶子在空 root 下仍通过」的既有断言不被破坏。
 - 文档：README ADR 索引新增本条；SECURITY_MODEL §3 PB-08 行标记导入点收口（保留 TOCTOU 余项）；EXECUTION_STATE §7 与 ACCEPTANCE_MATRIX 相应项更新。
 
 ## 未验证
 
-- ~~**unix 侧真实 symlink 样本待 runner**~~ **已回填（2026-12-16，CI run `49749424298` @ `587effb`）**：ubuntu job `153256860712` 日志逐字含 `test external::tests::relative_source_uri_cannot_escape_through_a_linked_ancestor ... ok`（unix `symlink_dir` 真实植链、非 junction），同 run ubuntu **281/0/3**、windows job `153256860605` **284/0/3**（与本机 GNU 逐字相同），三 job 全 `success`。本机 Windows 以 `mklink /J` 的拒绝断言此前已跑绿；两侧各有真机证据、不互推。同 run 一并回填了 fleet `atomic_write`（`evidence_write_refuses_a_report_directory_that_is_a_link_to_outside`）与工作区写点/预览（`write_artifact_rejects_a_linked_directory_pointing_outside`、`preview_rejects_symlink_escape`、`rejects_symlink_escape_from_workspace`）的 unix 侧，见 EXECUTION_STATE §7 ⑤/⑦ 与 SECURITY_MODEL §3。
+- ~~**unix 侧真实 symlink 样本待 runner**~~ **已回填（2026-12-16，CI run `49749424298` @ `587effb`）**：ubuntu job `153256860712` 日志逐字含 `test external::tests::relative_source_uri_cannot_escape_through_a_linked_ancestor ... ok`（Unix `symlink` 真实植链、非 junction），同 run ubuntu **281/0/3**、windows job `153256860605` **284/0/3**（与本机 GNU 逐字相同），三 job 全 `success`。本机 Windows 以 `mklink /J` 的拒绝断言此前已跑绿；两侧各有真机证据、不互推。同 run 一并回填了 fleet `atomic_write`（`evidence_write_refuses_a_report_directory_that_is_a_link_to_outside`）与工作区写点/预览（`write_artifact_rejects_a_linked_directory_pointing_outside`、`preview_rejects_symlink_escape`、`rejects_symlink_escape_from_workspace`）的 unix 侧，见 EXECUTION_STATE §7 ⑤/⑦ 与 SECURITY_MODEL §3。
 - **TOCTOU 窗口未闭合**：导入门与下游读取之间的竞态归 ADR-0010/0013，本 ADR 不取证据。
 - **`AnalysisStep.file` 的完整读者面未穷尽**：本单元只确证 `diagnostic.file` 的唯一磁盘读者是 `read_source_within`；`AnalysisStep.file` 是否另有不经 canonicalize 的读者未逐面复核。
 - **性能影响未实测**：每条相对 URI 多一次（最坏上溯的）`canonicalize`，判断为可忽略但未在真实大规模 SARIF 上计时。

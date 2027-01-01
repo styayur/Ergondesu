@@ -1,12 +1,11 @@
 # 产品定位（PRODUCT_POSITIONING）
 
-> 状态：G0 架构重置提案，未经实现验证。
+> 状态：G0 架构提案。本文保留当时的 CodeForge 名称和产品目标。Ergondesu 2.0.0 的实际能力见[迁移说明](INTEGRATION.md)。
 > 审计基线：远端 `main` @ `9c04c556fea242d70f41719d7bcf816c181525c9`。
 
 ## 1. 一句话定位
 
-CodeForge 是**独立的、Agent-Native Software Engineering Infrastructure**：
-为外部 AI Agent 提供确定性的项目理解、代码智能、工程执行、验证、权限控制与工程证据能力。
+CodeForge 为外部 AI Agent 提供本地项目分析、变更执行、权限控制和验证工具。Agent 负责推理与决策，工程师可以复核每一步的证据。
 
 ## 2. 职责边界
 
@@ -18,17 +17,17 @@ CodeForge 是**独立的、Agent-Native Software Engineering Infrastructure**：
 | 权限闸门、路径边界、命令策略 | 申请授权、承担意图责任 |
 | 证据记录、来源追踪、导出 | 引用证据、生成说明 |
 
-CodeForge **不做**推理，因此**不是** AI Coding Agent；**不提供**编辑器或 IDE 界面；**不把**静态扫描器作为核心产品定位（扫描与规则只是 L1 智能层的一种输入，不是产品终点）。
+项目不内置模型推理，也不开发完整的集成开发环境（IDE）。静态扫描只是分析层的一项输入，现有桌面应用继续用于复核。
 
-## 3. 与当前仓库定位的差异（必须显式承认）
+## 3. 与 G0 基线的差异
 
-当前公开定位（已验证）：
+当时的公开说明：
 
 - `README.md:3` — “Project stage: Alpha. Implemented workflows have automated verification; independent installation, upgrade and sustained user validation have not been audited.”
 - `README.md:7-9` — “It is for developers who need a small offline engineering tool rather than an IDE or an autonomous coding agent.”
-- `README.md:22` — “It is an engineering tool for reviewing and validating changes, rather than an AI coding assistant.”
-- `Cargo.toml:21` — workspace description 为 “Local-first, verification-driven, language-aware code transformation runtime”。
-- `Cargo.toml:19` — keywords 含 `static-analysis`。
+- `README.md:21-22` — “It is an engineering tool for reviewing and validating changes, rather than an AI coding assistant.”
+- `Cargo.toml:15` — workspace description 为 “Local-first, verification-driven, language-aware code transformation runtime”。
+- `Cargo.toml:13` — keywords 含 `static-analysis`。
 
 G0 之后的定位变化：
 
@@ -48,7 +47,7 @@ G0 之后的定位变化：
 | 人类工程师 | CLI、Tauri 桌面（降级维护） | 可读输出、可复核、可回滚 |
 | CI / 平台 | CLI（`ci`、`fleet`） | 稳定退出码、机器可读报告、可追溯证据 |
 
-## 5. 价值主张（必须可验证）
+## 5. G0 设计目标
 
 1. **确定性**：同一输入与同一工作区状态产生同一输出；不依赖模型、不依赖网络。
 2. **可判定**：每个操作有明确的权限等级、能力边界与失败语义；能力缺失必须报告为 `unavailable`，不得静默降级为成功。
@@ -68,7 +67,7 @@ G0 之后的定位变化：
 
 ## 7. 成功度量（G0 阶段仅定义，不承诺交付日期）
 
-| 维度 | 度量 | 现状 |
+| 维度 | 度量 | G0 状态 |
 |---|---|---|
 | Agent 可用性 | 首批 12 个工具全部具备可执行 Schema、错误类型与权限等级 | 未实现 |
 | 确定性 | 同一工作区快照下工具输出可复现（除时间戳字段） | 未验证 |

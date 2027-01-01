@@ -1,6 +1,8 @@
 # ADR-0029：`change_apply.allow_review_required` 惰性属性的处置（删除，非保留、非实现）
 
-> 状态：已实施（本文件与代码同一提交）。**wire 契约变更（删除一个 advertised 输入属性）**，但**非已发布契约破坏**：MCP 二进制从未进入 rc.1–rc.4 发行资产（[ADR-0008](ADR-0008-mcp-protocol-version-support.md) 决策 7），故无外部客户端消费过该 schema；且 `change_apply` 行为逐字不变（该属性从未被读取，删除前后客户端发送它都只是被静默忽略）。**无 MCP 工具数变化、无错误码变化、无线协议结构变化、无代码逻辑改动**。
+> 下文的“静默忽略”只描述当时的旧协议处理器。当前客户端请省略 `allow_review_required`。现代 MCP 请求会校验输入结构，多传此属性将收到 `CF_INVALID_ARGUMENTS`。预览中的 `review_required` 提醒调用方复核，不能替代宿主写入授权。
+>
+> 状态：已实施（本文件与代码同一提交）。**wire 契约变更（删除一个 advertised 输入属性）**，但**非已发布契约破坏**：MCP 二进制从未进入 rc.1–rc.4 发行资产（[ADR-0008](ADR-0008-mcp-protocol-version-support.md) 决策 7），因此这些发行包没有提供该 schema，无法据此判断自行构建的客户端是否使用过它；且 `change_apply` 行为逐字不变（该属性从未被读取，删除前后客户端发送它都只是被静默忽略）。**工具数量、错误码、消息信封和执行逻辑保持不变**。
 > 触发来源：[ADR-0024](ADR-0024-require-verification-contract.md) 残留缺口与未验证第 2 条把 `allow_review_required`（`registry.rs:259`）登记为「完全惰性的 advertised 属性——全仓除 schema 外零读取，连拒绝门都没有……处置应同样单独决策（删除或实现）」；[ADR-0026](ADR-0026-policy-root-typing.md) 背景同样把它列为待处置余项；EXECUTION_STATE §7 第 ⑧ 项余项同记。本 ADR 就是那个单独决策。
 
 ## 背景
@@ -9,7 +11,7 @@
 2. **与 `require_verification` 的关键差异：后者有真门，前者没有**。`require_verification`（`tools.rs:964-970`）至少拒绝任何非 `"syntax"` 槽位为 `CF_VERIFY_UNAVAILABLE`，是一个 fail-closed 拒绝门，故 [ADR-0024](ADR-0024-require-verification-contract.md) 保留它 + 补 `description`（删除会把「显式拒绝」变成「静默忽略」）。`allow_review_required` **没有任何门**：删除它不会把任何「显式拒绝」变成「静默忽略」，因为从来就没有拒绝——ADR-0024 保留 require_verification 的决定性理由在此**不成立**。
 3. **`risk: "review_required"` 是客户端侧建议性免责，不是服务端审批门**。`change_preview`（`tools.rs:878-885`）对**所有** preview 无条件输出 `risk: "review_required"`、`requires_approval: true`，并附 `reasons: ["preview does not guarantee semantic correctness", "risk does not constitute a safety guarantee"]`；`AGENT_INTERFACE.md:194` 亦记「`risk` 来自规则自述，**不构成安全保证**」。即该标志是「预览不保证语义正确、请人工复核」的**诚实建议**，复核决定完全在客户端（人/Agent 看过 patch 后自行决定是否 apply）；服务端 apply 的门是 **Write 授权 + 验证门 + before-hash 门**（`tools.rs:963` / `:990-998`、`TransactionManager::apply`），**与 review 无关**。一个「允许 review_required」的覆盖旋钮暗示服务端存在审批门，而它不存在。
 4. **实现为门会与免责语义自相矛盾、且使每次 apply 都需该标志**。若把 `allow_review_required` 实现为「preview 的 risk 为 review_required 时，apply 须 `allow_review_required=true` 才放行」，因 risk **恒为** review_required（背景 3），等于让**每一次 apply 都必须带该标志**——一个重大行为变更，且把一句「不构成安全保证」的建议性免责升格为强制审批门，正是 [ADR-0024](ADR-0024-require-verification-contract.md) 决策 4 否决的「为不存在的驱动扩 API、谎称能力」。
-5. **从未发布，故删除非已发布契约破坏**。MCP stdio 服务由 `a3485b5` 引入（十二工具面），`allow_review_required` 自该提交起即存在且始终惰性（`git log -S` 确认无其他提交触碰过该字符串）；而 `v2.0.0-rc.1`–`rc.4` 的发行资产**不含 MCP 二进制**（[ADR-0008](ADR-0008-mcp-protocol-version-support.md) 决策 7），该 schema 从未对外发布、无任何客户端消费过。删除它不改变任何已发布产物的契约。
+5. **从未发布，故删除非已发布契约破坏**。MCP stdio 服务由 `a3485b5` 引入（十二工具面），`allow_review_required` 自该提交起即存在且始终惰性（`git log -S` 确认无其他提交触碰过该字符串）；而 `v2.0.0-rc.1`–`rc.4` 的发行资产**不含 MCP 二进制**（[ADR-0008](ADR-0008-mcp-protocol-version-support.md) 决策 7），该 schema 未随这些发行包提供，源码构建的使用情况未知。删除它不改变任何已发布产物的契约。
 
 ## 决策
 

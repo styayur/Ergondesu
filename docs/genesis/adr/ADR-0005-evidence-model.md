@@ -5,9 +5,11 @@
 - 审计基线：远端 `main` @ `9c04c556fea242d70f41719d7bcf816c181525c9`
 - 关联：[EVIDENCE_MODEL.md](../EVIDENCE_MODEL.md)、[VERIFICATION_MODEL.md](../VERIFICATION_MODEL.md)、[RISKS.md](../RISKS.md) R-06、R-07、D-06、D-09、D-14
 
+> 2.0.0 的 `evidence_export` 分别报告类别、内容完整性、来源和签名状态。摘要只能用于比对内容。检查哪些验证结果仍与当前源码对应时，请核对 `correlation` 及回执。详见[工作项](../INTEGRATION.md#跨调用工作项)和[证据模型](../EVIDENCE_MODEL.md)。
+
 ## 背景
 
-已验证的现状：
+G0 审计记录：
 
 - `EvidenceBundle`（`crates/codeforge-protocol/src/lib.rs:1335-1355`）无 `schema_version`、无 `codeforge_version`、无哈希、无签名、无 `request_id`/`transaction_id`、无时间戳；全仓仅 `BaselineFile` 有 `schema_version`（`:1291`）。
 - 全仓无哈希链/签名/防篡改实现（grep `prev_hash|hash_chain|signature|tamper|merkle` 无匹配）。

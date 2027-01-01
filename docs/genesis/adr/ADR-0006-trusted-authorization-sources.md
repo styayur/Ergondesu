@@ -1,8 +1,10 @@
 # ADR-0006：可信授权来源与执行闸门分层
 
-2.0 增量见 [权限与工作项](../INTEGRATION.md)。工作项不授予任何权限。写验证回执也须独立获得 Write，执行程序逐次授权。
+> 下文保留 G1 决策和当时的故障记录。使用 2.0.0 时，请按[安全模型](../SECURITY_MODEL.md#23-执行权限与程序限制)核对程序权限。内置诊断需要 Analyze。Ruff 和 Clippy 还需要 Execute。使用[工作项](../INTEGRATION.md#跨调用工作项)写入验证回执另需 Write。
+>
+> 请为每项授权指明工作区。决策 3 提议仅对会话环境允许空列表，但 2.0.0 的 `Grant::applies_to` 也会让可信配置文件和宿主注入的空列表匹配多个工作区。不要将省略范围解读为拒绝。
 
-- 状态：**已接受（G1 施工中）**，本地实现已完成，远端 CI 与真实客户端未验证
+- 状态：**G1 已接受**。初次记录时只完成本地验证。下文按修订列出 CI 失败和复验结果，未覆盖的组合另列。
 - 日期：2026-12-14
 - 审计基线：分支 `genesis/g1-implementation` @ `99f9a7d`
 - 关联：[ADR-0004](ADR-0004-security-model.md) 决策 1/2/4/11（D-01）、[ADR-0005](ADR-0005-evidence-model.md) 授权留痕、[SECURITY_MODEL.md](../SECURITY_MODEL.md)
@@ -24,7 +26,7 @@ ADR-0004 把授权来源留成待决策项 D-01。G1 复核发现此前的实现
    **两个判定方向必须分开（2026-12-14 修订）。** 「工作区是否匹配」失败即关闭是正确的：`path_within` 返回 `false` 等于拒绝授权。但「可信文件是否落在被判定 root 之内」返回 `false` 的含义相反——它表示该文件不是仓库内容，于是 grant **取得**授权；同一套严格拼写规则在这里是失败即**打开**。因此该判据改用保守谓词 `path_might_be_within`：唯一差别是把 `\\?\` 逐字拼写与普通拼写视为同一位置（`canonicalize` 无法解析尚未存在或已被删除的文档时会回落到普通拼写），其余拒绝（`..`、只共享字符串前缀的兄弟目录、祖先路径、异盘符）全部保留。**grant 的工作区匹配仍用严格谓词**，本条原决策不变，授权强度未放松。
    **保守谓词不足以覆盖回落形态（2026-12-14 第二次修订）。** 前缀归一只消除了 `\\?\` 与普通盘符的差异，不消除**普通拼写之间**的差异：`%TEMP%` 可能带 8.3 短名而 `canonicalize` 报告长名，两侧同为 `Disk` 前缀但 `Normal` 组件不同，保守谓词照样判「不在之内」⇒ 仓库内容判据静默失效。因此文档路径改由 `canonical_document_path` 解析：向上走到最深的**存在**祖先、`canonicalize` 它、再把尚未存在的末段组件重新接回；只有整条链都无法解析时才回落 `normalize_fallback`。这使比较两侧携带同一种拼写，且不改变任何拒绝语义。
 4. **Execute 拆成两问。**
-   - 等级问句：`require(root, Execute, None)` —— 只回答“这个工作区是否允许执行任何外部程序”，由工具入口（MCP `verification_run`、`diagnostics_run --include-external`、CLI）使用。
+   - 等级问句：`require(root, Execute, None)` —— 只回答“这个工作区是否允许执行任何外部程序”，由工具入口（MCP `verification_run`、`diagnostics_run` 的 `include_external: true`、CLI）使用。
    - 程序问句：`require(root, Execute, Some(program))` —— 等级 ∧ 主机允许列表 ∧ 仓库收窄，由 spawn 前的 `VerificationPipeline::run_command` 使用。
    两问分离使得“允许列表存在但尚未确认等级”不再提前否决合法请求，同时任何具体程序仍必须过列表。
 5. **拒绝码语义固定。** `CF_POLICY_DENIED` = 等级未授予或仓库显式拒绝该等级；`CF_POLICY_COMMAND_DENIED` = 等级已授予但该具体程序不在主机允许列表内或被仓库收窄掉；`CF_POLICY_PUBLISH_DENIED` = Publish 专用；`CF_POLICY_CONFIG_INVALID` = 可信文件解析失败（**失败即关闭**，不降级为“无授权也无拒绝”）。
@@ -75,7 +77,7 @@ ADR-0004 把授权来源留成待决策项 D-01。G1 复核发现此前的实现
 | 允许列表内通过、列表外拒绝 | `lib.rs::trusted_grant_admits_listed_program_and_refuses_others` | 列表外 `CF_POLICY_COMMAND_DENIED` |
 | 授权不可复用于其他工作区 | `policy.rs::grant_is_bound_to_its_workspace`；`tools.rs::grant_does_not_reuse_across_workspaces` | 拒绝且磁盘未变 |
 | 拒绝发生在副作用之前 | `tools.rs::repository_policy_cannot_escalate_the_tool_surface`、`change_apply_short_circuits_on_cancelled_token` | 拒绝后回读源文件哈希不变 |
-| 通用等级闸门不被允许列表提前否决 | `policy.rs::generic_execute_gate_is_not_rejected_by_the_program_list` | `Some(None)` 通过、非列表程序仍拒 |
+| 通用等级闸门不被允许列表提前否决 | `policy.rs::generic_execute_gate_is_not_rejected_by_the_program_list` | `program: None` 通过、非列表程序仍拒 |
 | 会话环境授权在真实 stdio 子进程上生效 | `codeforge-mcp/tests/stdio_cancellation.rs::cancelling_a_running_tool_call_over_stdio_terminates_it_and_keeps_serving` | 子进程仅靠 `CODEFORGE_ALLOW_EXECUTE`/`_PROGRAMS`/`_GRANT_WORKSPACES` 完成握手与 `verification_run`，不再返回 `CF_POLICY_DENIED` |
 | 工作区内的可信文档不取得授权（含无法解析的情形） | `policy.rs::unresolvable_document_inside_the_workspace_carries_no_authority` | Write/Execute × {`None`, `git`, `cargo`} 全部 `NotGranted`；换回严格判据后该测试在 Windows 上失败（实测，见修订记录） |
 | 严格与保守谓词只差前缀拼写 | `path.rs::only_prefix_spelling_differs_between_the_two_predicates`（`#[cfg(windows)]`） | 混合拼写：保守 `true`／严格 `false`；同形态两者 `true`；兄弟目录与异盘符两者 `false`；`\\?\UNC\` 与普通 UNC 等价 |
@@ -142,7 +144,7 @@ windows-latest 步骤「Rust tests and language fixtures」失败：`policy::tes
 
 **与符号链接的关系**：祖先解析会让「工作区内、但父目录是指向外部的 junction/符号链接」的文档解析到链接目标，从而被判为外部而取得授权——这正是上一节「未验证」列出的未测组合。保守谓词在该组合下同样无能为力（拼写不是分歧点），两者都不构成解决；该缺口保留为待办，不以本次修复宣称已覆盖。
 
-## 未验证
+## 复验结果与当时未验证的事项
 
 - 未实测 Windows 上“可信文件放在工作区内被符号链接指向外部”的组合判定；仅验证了普通路径与 root 内文件两种情形。`canonical_document_path` 的祖先解析在该组合下会解析到链接目标（判为外部 ⇒ 取得授权），保守谓词亦不覆盖，**该缺口未解决**。
 - 第二次修复（`canonical_document_path`）**已在远端复验通过**：head `40702a4` 的 run `49288677312` 终态 `success`，`ubuntu-latest`、`windows-latest`、`Rust 1.90 MSRV` 三 job 全绿。平台不对称缺陷（两次修复合起来）至此在两个发布平台上都有真实 runner 证据。

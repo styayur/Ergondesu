@@ -2,18 +2,18 @@
 
 > 状态：G0 设计提案。协议事实来自 MCP 官方规范站点（2026-12-12 抓取），Rust SDK 事实来自 crates.io API 与官方仓库。
 > 审计基线：远端 `main` @ `9c04c556fea242d70f41719d7bcf816c181525c9`。
-> 本文只定义**外部接口**。内部架构不依赖 MCP，见 [ARCHITECTURE.md](ARCHITECTURE.md)。
+> 下文保留 G0 的目标和早期兼容性记录。2.0.0 的两条连接路径见 [Agent 接口](AGENT_INTERFACE.md)和 [ADR-0008 后续决策](adr/ADR-0008-mcp-protocol-version-support.md#联合开发版增补覆盖此前的旧版服务端决策)。内部架构不依赖 MCP，见 [ARCHITECTURE.md](ARCHITECTURE.md)。
 
 ## 1. 结论摘要
 
 | 决策 | 结论 | 依据 |
 |---|---|---|
 | 首选外部 Agent 接口 | MCP | 开放协议、JSON-RPC、已有官方 Rust SDK |
-| 目标规范版本 | `2026-07-28`（当前稳定版）——**G0 目标，不是本轮实现事实** | 规范站点索引列出 2026-07-28 为当前版本（2026-12-14 复抓核实）。实现现状是 **legacy-only @ `2024-11-05`**：未实现 `server/discover`、不校验每请求 `_meta`，见 [ADR-0008](adr/ADR-0008-mcp-protocol-version-support.md) |
+| 目标规范版本 | `2026-07-28` | 2026-12-14 复查时的规范版本，当时的服务只实现 `2024-11-05` |
 | 传输 | 初期仅 stdio；Streamable HTTP 延后 | 任务要求本地优先；stdio 不需要授权框架 |
 | SDK | `rmcp` 3.13.0（Apache-2.0，MSRV 1.88，edition 2024） | crates.io API；仓库 README 声明实现 2026-07-28 并兼容 2025-11-25 及更早版本 |
 | 内部架构是否依赖 MCP | **否** | 先设计统一 Core API，MCP 仅为适配器 |
-| 向后兼容策略 | **已定（[ADR-0008](adr/ADR-0008-mcp-protocol-version-support.md)）**：本轮只实现 legacy `initialize`（修订 `2024-11-05`），**不**实现 `server/discover`；转 dual-era 记为 G2 义务 | 原表述「实现 `server/discover`；是否兼容 legacy `initialize` 待决策」与实现恰好相反；D-2 已由 ADR-0008 接管 |
+| 向后兼容策略 | 保留 `initialize`，另支持 `server/discover` | [ADR-0008](adr/ADR-0008-mcp-protocol-version-support.md) 记录了从单协议到双协议的变化 |
 
 ## 2. 已验证的协议事实（2026-07-28）
 
@@ -90,6 +90,8 @@
 
 ## 4. 工具命名与 Schema 约定
 
+以下是 G0 设计。2.0.0 的[注册表](../../crates/codeforge-mcp/src/registry.rs)手写 `inputSchema`，没有发布 `outputSchema`。生产服务也不依赖用于兼容测试的官方 SDK。
+
 - 工具名使用任务给定的 snake_case 名（`project_inspect` 等），符合 `[A-Za-z0-9_.-]` 要求。
 - 每个工具的 `inputSchema` 与 `outputSchema` 均使用 JSON Schema 2020-12，由 Rust 类型经 `schemars` 生成，禁止手写漂移。
 - 工具 `description` 必须包含**能力边界**声明（例如“依赖关系为名称启发式，非编译器解析”），因为模型会依据描述决策。
@@ -97,7 +99,7 @@
 
 ## 5. 无状态与句柄
 
-由于协议无状态，CodeForge 的跨调用状态必须显式句柄化：
+下表保留 G0 设想的句柄。2.0.0 使用 [`operation_id` 串联调用](INTEGRATION.md#跨调用工作项)，不提供表中设想的任务轮询工具。
 
 | 句柄 | 来源 | 生命周期 | 校验 |
 |---|---|---|---|
@@ -119,19 +121,19 @@
 | 进度 | `_meta.progressToken` + `notifications/progress` | 长任务（验证、基准、影响分析）必须支持进度 |
 | 本地错误 | 规范未分配错误码 | 必须避免与对端错误混淆，使用保留区间外的应用码 |
 
-现状差距（已验证）：`codeforge-scheduler` 的取消只在任务启动前检查（`crates/codeforge-scheduler/src/lib.rs:240-241`），运行中任务不可中止；验证超时只杀直接子进程（`crates/codeforge-verification/src/lib.rs:219`）。这两点必须在 G1 修复，否则无法诚实声明取消语义。
+G0 基线的差距：`codeforge-scheduler` 的取消只在任务启动前检查（`crates/codeforge-scheduler/src/lib.rs:240-241`），运行中任务不可中止；验证超时只杀直接子进程（`crates/codeforge-verification/src/lib.rs:219`）。后续取消实现及其边界见 [ADR-0007](adr/ADR-0007-stdio-transport-concurrency.md) 和 [ADR-0028](adr/ADR-0028-cancellation-variants-for-remaining-commands.md)。
 
-## 7. 需要用户决策的问题
+## 7. G0 决策问题与后续选择
 
 - **D-1（SDK 引入时机）**：`rmcp` 3.13.0 约 5.2 万行 Rust、77 个历史版本、迭代频繁（2026-12-09 发布 3.13.0）。引入它属于依赖变更，按 `AGENTS.md` 需要兼容性证据与授权。选项：(a) G1 直接引入；(b) G1 先实现 Core API + 手工 JSON-RPC stdio 适配器，G2 再评估引入 rmcp。
-- **D-2（legacy 兼容）**：是否兼容 `2025-11-25` 及更早的 `initialize` 握手？兼容可扩大宿主覆盖面，但增加测试矩阵；不兼容则旧宿主会以 `-32601/-32602` 失败。**已决定（[ADR-0008](adr/ADR-0008-mcp-protocol-version-support.md)）**：只实现 legacy 握手（修订 `2024-11-05`），故 legacy 与 dual-era 客户端可连（dual-era 经 `server/discover` → `-32601` 回落到 `initialize`），**只讲 `2026-07-28` 且不回落的客户端连不上**。原问题的方向反了：不实现 modern 不会让旧宿主失败，只会让新宿主失败。
+- **D-2（旧版兼容）**：rc.5 仅支持 `2024-11-05`。2.0.0 同时支持 `2026-07-28` 的逐请求元数据。协议选择不授予工作区权限。
 - **D-3（长任务）**：`verification_run` 采用 Tasks 扩展，还是采用“本地任务句柄 + 轮询工具”方案？前者更标准但依赖扩展协商，后者更简单但需自行定义轮询语义。
 - **D-4（Streamable HTTP）**：是否需要远程/多客户端场景？若需要，必须同时设计授权（规范建议 HTTP 传输遵循授权框架，stdio 不遵循）。
 
-## 8. 兼容性验证方法（G1 执行）
+## 8. 早期兼容性验证记录
 
 1. 用 `rmcp` 官方仓库的 `conformance` 目录核对实现一致性（存在性已验证，内容未核对）。
-2. 协议版本协商测试：客户端分别以 `2026-07-28`、`2025-11-25`、未知版本调用，断言错误码与降级行为。**已执行**（`crates/codeforge-mcp/src/lib.rs` 两条回归）：六种客户端声明版本（`2024-11-05`/`2025-06-18`/`2025-11-25`/`2026-07-28`/未知串/缺失）均应答 `2024-11-05` 且**不产生错误**——legacy 语义下服务端只命名它支持的修订，降级行为不是错误码；另钉住 `server/discover` → `-32601` 的时代判定，因为客户端走回落还是重试完全取决于错误码的**可识别性**。见 [ADR-0008](adr/ADR-0008-mcp-protocol-version-support.md)。
+2. 协议版本协商测试：客户端分别以 `2026-07-28`、`2025-11-25`、未知版本调用，断言错误码与降级行为。**已执行**（`crates/codeforge-mcp/src/lib.rs` 两条回归）：六种客户端声明版本（`2024-11-05`/`2025-06-18`/`2025-11-25`/`2026-07-28`/未知串/缺失）均应答 `2024-11-05` 且**不产生错误**——legacy 语义下服务端只命名它支持的修订，降级行为不是错误码；当时另测得 `server/discover` → `-32601`，适用于旧服务。2.0.0 的现代请求需带版本和客户端能力，缺失必需元数据时可能收到 `-32602`。见 [ADR-0008](adr/ADR-0008-mcp-protocol-version-support.md)。
 3. 无状态测试：同一 stdio 进程上交错发送不相关请求，断言结果不互相影响。
 4. stdio 纯净性测试：断言 `stdout` 只出现合法 MCP 消息，日志全部走 `stderr`。
 5. 取消测试：在工具执行中发送 `notifications/cancelled`，断言进程树被清理且不再产生消息。
@@ -139,7 +141,7 @@
 
 > **执行情况（2026-12-14 复核）**：第 2 条已落地（见上）。第 5 条由 `crates/codeforge-mcp/tests/stdio_cancellation.rs` 覆盖（真实子进程、在飞取消、`reason: "cancelled"` 且不计通过）。第 **1/3/4/6** 条**未系统执行**：`rmcp` conformance 目录只核实存在性、内容未核对；无「同一进程交错不相关请求」的无状态测试；stdio 纯净性只在验收脚本里**隐含**（脚本只从 stdout 读 JSON-RPC，未断言 stdout 无其他内容）；12 工具 Schema 未做往返校验。**不得因第 2 条落地而把本节读成全部完成。**
 
-## 9. 未验证事项
+## 9. G0 当时未验证的事项
 
 - `rmcp` 的实际 API 细节与 feature 组合（仅从 crates.io feature 列表与 README 摘要推断：`server`/`macros`/`transport-io`/`schemars` 存在）。
 - 官方 conformance 测试的具体内容与通过标准。

@@ -1,12 +1,12 @@
 # 目标架构（ARCHITECTURE）
 
-> 状态：G0 设计提案，未实现。现状审计见 [DEPENDENCY_GRAPH.md](DEPENDENCY_GRAPH.md) 与 [MODULE_MAP.md](MODULE_MAP.md)。
+> 本文记录 G0 的目标架构。下列“现状”均指审计基线。2.0.0 的代码结构和接口分别见[实现说明](../ARCHITECTURE.md)与[迁移说明](INTEGRATION.md)。基线审计见 [DEPENDENCY_GRAPH.md](DEPENDENCY_GRAPH.md) 与 [MODULE_MAP.md](MODULE_MAP.md)。
 > 审计基线：远端 `main` @ `9c04c556fea242d70f41719d7bcf816c181525c9`。
 
 ## 1. 设计原则
 
 1. **确定性优先**：同一工作区快照 + 同一输入 = 同一输出。不引入模型、不引入随机性、不依赖网络。
-2. **单向依赖**：L0 → L1 → L2 → L3 → L4 → L5，禁止反向与跨层跳跃。
+2. **单向依赖**：上层使用下层能力。编号表示层次，允许的跨层关系见[目标依赖表](DEPENDENCY_GRAPH.md)。
 3. **协议稳定**：对外契约（CLI、JSON、MCP、文件格式）带版本，变更需兼容证据。
 4. **可替换实现**：语义层必须能以 LSP / 编译器实现替换 Tree-sitter 启发式，而不改变上层接口。
 5. **最小抽象**：trait 只在存在第二个实现或明确的替换计划时引入；单一实现用具体类型。
@@ -95,7 +95,9 @@ Agent → [L2 适配器] → 权限判定(policy) → 工具调用
 
 职责：只读 git 查询（状态、变更文件、分支、HEAD）；写操作（分支/提交/推送）**不属于 L1**，移入 L3 并受 Publish 权限管控。
 输入：`WorkspacePath`；输出：`GitState`、`ChangedSet`；依赖：L0；生命周期：每次调用实时查询；错误：`GitError::Unavailable/CommandFailed/Timeout/NotRepository`。
-现状缺口：当前 `codeforge-git` 含 `switch -c`/`add`/`commit`/`push`（`crates/codeforge-git/src/lib.rs:100,117,127,133`），无 dry-run、无确认、无回滚。
+2.0.0 将本地分支、暂存和提交归于 Write，将推送归于 Publish，见 [ADR-0019](adr/ADR-0019-git-write-path-policy-grading.md)。
+
+G0 基线的 `codeforge-git` 含 `switch -c`/`add`/`commit`/`push`（`crates/codeforge-git/src/lib.rs:100,117,127,133`），无 dry-run、无确认、无回滚。
 
 ### 4.3 `parser`
 
@@ -115,10 +117,14 @@ Agent → [L2 适配器] → 权限判定(policy) → 工具调用
 - **不存在任何 import/use/require 解析**，即“依赖追踪”能力不存在。
 - 符号查找是子串匹配（`core/src/context.rs:172`），非精确匹配。
 
-设计要求：`semantic` 必须定义 `SemanticProvider` 端口，至少两个实现：
+G0 设计要求 `semantic` 定义 `SemanticProvider` 端口，并提出以下两种实现。
+
 1. `TreeSitterHeuristic`（现状能力，明确标注为启发式）；
 2. `LspProvider`（G2 引入，真实语义）。
+
 输出必须携带 `provenance: Heuristic | StaticAnalysis | CompilerVerified`，上层不得把启发式结果表述为语义事实。
+
+后续的[导入解析](adr/ADR-0009-dependency-analysis.md)提供语法级依赖边。2.0.0 还可按需调用 Rust 或 TypeScript 语言服务器，查询指定位置的定义和引用。只有单独返回的语义结果具备这类来源，默认图仍受解析范围限制。
 
 ### 4.5 `graph`
 
@@ -238,7 +244,7 @@ Agent → [L2 适配器] → 权限判定(policy) → 工具调用
 
 现状问题（已验证）：`core` 存在多处静默吞错（`core/src/lib.rs:266,571,593,679,710,954,1084,1154`）；desktop 将所有错误降级为字符串（`apps/desktop/src-tauri/src/lib.rs:52` 等 15 处）；CLI 退出码由错误文案子串匹配决定（`crates/codeforge-cli/src/main.rs:484-499`）。
 
-## 11. 与现状的差异清单
+## 11. 与 G0 基线的差异清单
 
 | 现状 | 目标 |
 |---|---|

@@ -5,9 +5,11 @@
 - 审计基线：远端 `main` @ `9c04c556fea242d70f41719d7bcf816c181525c9`
 - 关联：[SECURITY_MODEL.md](../SECURITY_MODEL.md)、[VERIFICATION_MODEL.md](../VERIFICATION_MODEL.md)、[RISKS.md](../RISKS.md) R-01…R-05、D-01、D-08、D-11
 
+> 下列决策列出安全目标。2.0.0 的授权和事务恢复步骤见[迁移指南](../INTEGRATION.md)。事务历史可能保留完整源码，请限制访问。外部进程和内置诊断的取消行为不同，时限须另行验证，详见[取消要求](../SECURITY_MODEL.md#6-取消)。
+
 ## 背景
 
-已验证的现状缺口：
+G0 审计发现的缺口：
 
 - **路径边界**：`workspace` 层 `resolve`/`read_text`/`refresh_file` 无边界校验与规范化（`crates/codeforge-workspace/src/lib.rs:190-233`）；`transform::resolve_and_validate` 只规范化父目录（`crates/codeforge-transform/src/lib.rs:284-301`）；`undo` 直接 `workspace_root.join(&file.path)`，路径来自磁盘 JSON，`load_history` 只校验 id（`:229,237,312-326`）。
 - **命令执行**：`.codeforge.toml` 任意命令被执行；`codeql --program` 执行调用方指定程序；工作区内可执行文件发现（`node_modules/.bin`、`venv`、`.venv`、`tools`）；子进程继承父进程全部环境变量（无 `env_clear`）。

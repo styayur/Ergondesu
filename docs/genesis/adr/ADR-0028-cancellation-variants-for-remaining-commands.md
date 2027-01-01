@@ -1,6 +1,10 @@
-# ADR-0028：为其余长运行命令补在飞取消变体（PB-07d 余项，review/refactor/optimize/benchmark）
+# ADR-0028：扩展长时间运行命令的取消支持（PB-07d 余项，review/refactor/optimize/benchmark）
 
-> 状态：已实施（本文件与代码同一提交）。**纯增量公开 API**（新增 `*_with_cancellation`，既有非取消方法逐字保留并委托给一个永不取消的 token）、**无 MCP 工具面变化、无线协议变化、无破坏性迁移**。
+> **后续变更**　决策 3 记录的是当时的实现。对多文件项目运行内置诊断时，即使没有子进程，取消后也可能继续扫描数秒。现在，`review` 和 `refactor` 即使未启用 `--external`，也能在内置分析切换文件时响应取消。核心仍将同一批文件交给各引擎。若在分析期间收到取消信号，核心会丢弃未完成的结果，不将其写入缓存，也不会启动后续外部分析。CLI 取消退出码仍为 7，MCP 仍返回 `CF_CANCELLED`。
+>
+> 单个文件的同步解析仍会执行到结束。文件索引和缓存校验也可能耗时。此改动未证明所有请求都能在 [CN-01](../SECURITY_MODEL.md#6-取消) 要求的 200 毫秒内停止。下文保留原决策及当时的验证范围。
+>
+> 状态：已实施（本文件与代码同一提交）。**纯增量公开 API**（新增 `*_with_cancellation`，既有非取消方法逐字保留并委托给一个永不取消的 token）、**MCP 工具及通信协议未变，无需迁移**。
 > 触发来源：[ADR-0023](ADR-0023-cli-inflight-cancellation.md) 未验证/余项「`review`/`refactor`/`optimize`/`benchmark` 仍无取消变体：Ctrl-C 对这些操作仍是杀进程；补变体属引擎层，另案」；用户指令「从授权来源和运行中取消开始复核并实施」。EXECUTION_STATE §7 第 5 项 ⑥ 余项同记。
 
 ## 背景
@@ -11,23 +15,23 @@
    - `benchmark(samples)`（`crates/codeforge-core/src/lib.rs:487`）：`benchmark_command`（`:1043`，检测 `cargo bench`/`go test -bench`/`npm run bench`，或 `.codeforge.toml` 的 `[commands.benchmark]`）→ `BenchmarkRunner::measure`（`crates/codeforge-benchmark/src/lib.rs:55`）在 warmup+samples 循环里逐次 `run_command(spec.clone())`。**必然 spawn、长运行**。
    - `optimize()`（`core/src/lib.rs:505`）：`review(include_external:true)`（外部 ruff/clippy）+ 沙箱 `preview/apply` + `verify_root` + `benchmark` 经 `compare_at`（`benchmark/src/lib.rs:96`，再 `measure` 两次）。**必然 spawn、长运行**。
    - `review(options)`（`core/src/lib.rs:241`）与 CLI `refactor`（`crates/codeforge-cli/src/main.rs:724`，调 `review`）：进程内 `registry.analyze` 恒跑；外部 `run_external_review`（`core/src/lib.rs:762`，ruff `:792` / clippy `:814`，超时各 120s/300s）**仅当 `include_external`**（CLI `--external`，`review_options:1708`）。
-   - **进程内分析循环无 spawn**：`registry.analyze` 是 CPU  Bound 进程内工作，对典型仓库快，且不经 `run_command`。
+   - **进程内分析循环无 spawn**：`registry.analyze` 是以 CPU 计算为主的进程内工作，对典型仓库快，且不经 `run_command`。
 4. **`CancellationToken::new()` 是永不取消的 `Clone`/`Arc` 句柄**（`crates/codeforge-protocol/src/cancellation.rs:31`），故非取消变体可委托给它而**行为逐字不变**（`is_cancelled()` 恒 false ⇒ `run_command` 的取消闸不触发，其余路径不动）。
 5. **取消已有稳定措辞与退出码**：`VerificationError::Cancelled { label }` = 「verification {label} was cancelled before completion」；`BenchmarkError::Verification` 是 `#[error(transparent)]`（`benchmark/src/lib.rs:20-21`）、`CoreError::Benchmark` 是「benchmark failed: {0}」（`core/src/lib.rs:56-57`），故一条被取消的 benchmark 显示为「benchmark failed: verification … was cancelled …」；CLI `exit_code_for`（`main.rs:508-513`）**先判** `was cancelled`/`cancelled` ⇒ 退出码 7，置于 `verification`（2）之前，用户中断不会被误报为验证失败或 benchmark 失败（ADR-0023 决策 2 的同一原则）。
 
 ## 决策
 
 1. **只把 token 接进「外部 spawn 路径」**：`run_external_review` 的 ruff/clippy spec、`benchmark_command` 的 spec、`optimize` 的 `verify_root` 与 `compare_at` 的 before/after spec。落点是**新增增量公开方法** `review_with_cancellation` / `review_including_non_production_with_cancellation` / `benchmark_with_cancellation` / `optimize_with_cancellation`（各收一个 `codeforge_protocol::CancellationToken`）；既有 `review` / `review_including_non_production` / `benchmark` / `optimize` **保留并委托**给新方法 + `CancellationToken::new()`，故公开 API 只增不改、既有调用点零破坏。内部 `review_with_policy` 与 `run_external_review` 增 `Option<CancellationToken>` 参数，`Some` 时对每个 spec `.with_cancellation(token.clone())`。
-2. **CLI 把已生成的 Ctrl-C token 接进四条命令**：`review`/`refactor`/`optimize`/`benchmark` 处理器增 `cancellation: CancellationToken` 形参（与 `verify`/`apply` 同构，ADR-0023 决策 4 的显式传参、不用全局静态），`main` 分派对每条 `cancellation.clone()`。**顺带把 `apply` 内部的 `review` 阶段也接进同一 token**：`apply` 早已持有 token（ADR-0023 只把它用于写盘步 `apply_preview_with_cancellation`），而其 `review` 阶段在 `--external` 下spawn 与 `review --external` 同一条 clippy/ruff 长运行路径；不接会让「review 可取消、apply 的 review 阶段不可取消」自相矛盾。改动是一行 `engine.review(...)` → `engine.review_with_cancellation(..., cancellation.clone())`，使 `apply` 端到端可取消（review 阶段 + 写盘阶段），未取消时行为逐字不变。`apply` 的写盘步取消语义仍由 ADR-0023 承载、本单元不改。
+2. **CLI 把已生成的 Ctrl-C token 接进四条命令**：`review`/`refactor`/`optimize`/`benchmark` 处理器增 `cancellation: CancellationToken` 形参（与 `verify`/`apply` 同构，ADR-0023 决策 4 的显式传参、不用全局静态），`main` 分派对每条 `cancellation.clone()`。**顺带把 `apply` 内部的 `review` 阶段也接进同一 token**：`apply` 早已持有 token（ADR-0023 只把它用于写盘步 `apply_preview_with_cancellation`），而其 `review` 阶段在 `--external` 下会启动与 `review --external` 同一条 clippy/ruff 长运行路径；不接会让「review 可取消、apply 的 review 阶段不可取消」自相矛盾。改动是一行 `engine.review(...)` → `engine.review_with_cancellation(..., cancellation.clone())`，使 `apply` 端到端可取消（review 阶段 + 写盘阶段），未取消时行为逐字不变。`apply` 的写盘步取消语义仍由 ADR-0023 承载、本单元不改。
 3. **不在进程内 `registry.analyze` 循环里加 token 检查**：该循环无 spawn、CPU Bound、对典型仓库快，Ctrl-C 真正有意义的是外部 spawn（已被决策 1 覆盖，且外部分析器各有 120s/300s 超时上界）；在 registry 内部插检查是对 `codeforge-engines` 的更深改动、换有界价值。**记为作用域边界、不记为缺口**：`review`/`refactor` 在不带 `--external` 时仍是进程内分析、不可在飞取消。
-4. **不给 `optimize` 的同步沙箱 `manager.apply` 与 `environment_at` 的 `probe_version` 接 token**：前者是写临时沙箱的同步快操作、后者是有界（10s）的描述性探测；取消 belong 在长的异步 spawn 点（决策 1 已覆盖 verify 与 benchmark 的 spawn）。
-5. **取消经既有措辞 surfaced 为退出码 7**：不新增错误类型、不改 `exit_code_for`；被取消的 benchmark/optimize/external-review 显示含「was cancelled」⇒ 退出码 7（背景 5）。
+4. **不给 `optimize` 的同步沙箱 `manager.apply` 与 `environment_at` 的 `probe_version` 接 token**：前者是写临时沙箱的同步快操作、后者是有界（10s）的描述性探测；取消操作只覆盖耗时的异步子进程（决策 1 已覆盖 verify 与 benchmark 的 spawn）。
+5. **CLI 根据原有错误消息将取消映射为退出码 7**：不新增错误类型、不改 `exit_code_for`；被取消的 benchmark/optimize/external-review 显示含「was cancelled」⇒ 退出码 7（背景 5）。
 
 ## 后果
 
 - **能力**：`codeforge benchmark`、`codeforge optimize`、带 `--external` 的 `codeforge review`/`refactor` 在飞时按 Ctrl-C 会**取消在飞 spawn**（`cargo bench`/clippy/ruff 子进程被停、verify 子进程树被停），并以退出码 7 诚实报告，而不是被静默杀进程或误报为验证/benchmark 失败。
 - **未变**：MCP 工具面与线协议零变化；`review`/`refactor`/`optimize`/`benchmark` 的**非取消**方法签名与行为逐字保留（委托给永不取消 token）；既有调用点零破坏。
-- **代价**：`codeforge-core` 新增 4 个公开方法、`run_external_review`/`review_with_policy` 两个私有方法各增一个 `Option<CancellationToken>` 形参；`codeforge-cli` 四条处理器各增一个形参。**无新依赖、无线协议变化、无数据迁移**。
+- **代价**：`codeforge-core` 新增 4 个公开方法、`run_external_review`/`review_with_policy` 两个私有方法各增一个 `Option<CancellationToken>` 形参；`codeforge-cli` 四条处理器各增一个形参。**未新增依赖或改动通信协议，无需迁移数据**。
 - **残留（如实保留，不因本单元闭合）**：不带 `--external` 的 `review`/`refactor` 进程内分析仍不可在飞取消（决策 3 的作用域边界）；真实 Ctrl-C 端到端需 TTY（继承 ADR-0023 未验证）；`optimize` 取消与事务回滚交互无端到端样本；Windows `ctrl_c()` 控制台事件差异未在 runner 取证。
 
 ## 替代方案

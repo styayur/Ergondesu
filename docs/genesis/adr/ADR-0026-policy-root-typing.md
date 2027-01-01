@@ -1,6 +1,8 @@
 # ADR-0026：`policy_root` 类型化的评估与处置（保留运行期 fail-closed，不做编译期必绑迁移）
 
-> 状态：已评估，决策为**保留现状**——三个持有者继续用 `policy_root: Option<PathBuf>` + 运行期 `CF_POLICY_ROOT_MISSING` fail-closed 拒绝；**不做**「必绑 / 类型化」迁移。**零代码变更、零 wire 变化、零公开 API 变化**。本 ADR 记录评估依据与再议条件；[EXECUTION_STATE](../EXECUTION_STATE.md) §7 下一动作 ③「余 `policy_root` 类型化」据此由「待做」改判为「已评估、决策保留现状」。
+> 此处的类型名和行号以 2026-12-16 评估时的实现为准。当前 `CommandSpec::with_policy_root` 返回 `ScopedCommandSpec`，由后者保存可选的根路径。调用方式见[公共 API 兼容说明](../PUBLIC_API.md)。
+>
+> 状态：已评估，决策为**保留现状**——三个持有者继续用 `policy_root: Option<PathBuf>` + 运行期 `CF_POLICY_ROOT_MISSING` fail-closed 拒绝；**不做**「必绑 / 类型化」迁移。**代码、通信协议和公开 API 均未变更**。本 ADR 记录评估依据与再议条件；[EXECUTION_STATE](../EXECUTION_STATE.md) §7 下一动作 ③「余 `policy_root` 类型化」据此由「待做」改判为「已评估、决策保留现状」。
 > 触发来源：[EXECUTION_STATE](../EXECUTION_STATE.md) §7 ③ 与 PB-07c 余项「`policy_root` 未类型化 ⇒ 漏绑只是运行期固定拒绝而非编译期错误」；本项被授权为「PB-07 public-interface migration and compatibility handling」的一部分，故须先评估其价值与代价、再决定是否实施，而非默认实施。
 
 ## 背景
